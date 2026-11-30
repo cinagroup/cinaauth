@@ -1,8 +1,8 @@
 ﻿<div align="center">
   <picture>
-    <source srcset="./banner-dark.png" media="(prefers-color-scheme: dark)"/>
-    <source srcset="./banner-light.png" media="(prefers-color-scheme: light)"/>
-    <img src="./banner-light.png" alt="CinaAuth Logo"/>
+    <source srcset="./.github/assets/cinagroup-horizontal-white.png" media="(prefers-color-scheme: dark)"/>
+    <source srcset="./.github/assets/cinagroup-horizontal.png" media="(prefers-color-scheme: light)"/>
+    <img src="./.github/assets/cinagroup-horizontal.png" alt="CinaGroup Logo" width="416" height="144"/>
   </picture>
 
   [![npm](https://img.shields.io/npm/dm/cinaauth?style=flat&colorA=000000&colorB=000000)](https://npm.chart.dev/cinaauth?primary=neutral&gray=neutral&theme=dark)
