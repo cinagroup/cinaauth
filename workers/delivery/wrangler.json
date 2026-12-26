@@ -50,7 +50,7 @@
   },
   "routes": [
     {
-      "pattern": "cinaauth-delivery.cinagroup.com",
+      "pattern": "delivery.auth.cinaseek.si",
       "custom_domain": true
     }
   ]

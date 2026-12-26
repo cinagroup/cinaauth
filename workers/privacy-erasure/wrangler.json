@@ -59,7 +59,7 @@
   ],
   "routes": [
     {
-      "pattern": "cinaauth-erasure.cinagroup.com",
+      "pattern": "erasure.auth.cinaseek.si",
       "custom_domain": true
     }
   ]

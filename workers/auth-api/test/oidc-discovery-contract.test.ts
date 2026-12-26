@@ -9,7 +9,7 @@ describe("OIDC discovery contract", () => {
 		);
 
 		expect(plugin?.options?.selectAccount?.page).toBe(
-			"https://accounts.cinaseek.si/oauth/select-account",
+			"https://accounts.auth.cinaseek.si/oauth/select-account",
 		);
 	});
 

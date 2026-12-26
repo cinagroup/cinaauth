@@ -11,7 +11,7 @@ import {
 	normalizeOidcDemoAuthorizationResponse,
 } from "../src/oidc-demo-client";
 
-const ACCOUNT_ORIGIN = "https://accounts.cinaseek.si";
+const ACCOUNT_ORIGIN = "https://accounts.auth.cinaseek.si";
 const PRODUCTION_PROFILE = resolveOidcDemoProfile(
 	OIDC_DEMO_PRODUCTION_PROFILE_INPUT,
 );
@@ -88,7 +88,7 @@ describe("OIDC demo client bootstrap", () => {
 		expect(sql).toContain('ON CONFLICT ("clientId") DO UPDATE');
 		expect(values).toContain(OIDC_DEMO_CLIENT_ID);
 		expect(values).toContain("CinaSeek OIDC 标准客户端");
-		expect(values).toContain("https://oidc-demo.cinaseek.si/favicon.ico");
+		expect(values).toContain("https://oidc-demo.auth.cinaseek.si/favicon.ico");
 		expect(values).toContain(JSON.stringify([OIDC_DEMO_REDIRECT_URI]));
 		expect(values).toContain(JSON.stringify(["openid", "profile", "email"]));
 		expect(values).toContain("none");
@@ -96,7 +96,7 @@ describe("OIDC demo client bootstrap", () => {
 	});
 
 	it("converts the fixed client's trusted JSON navigation into an HTTP redirect", async () => {
-		const target = "https://accounts.cinaseek.si/sign-in?state=opaque";
+		const target = "https://accounts.auth.cinaseek.si/sign-in?state=opaque";
 		const response = await normalizeOidcDemoAuthorizationResponse(
 			Response.json({ redirect: true, url: target }),
 			ACCOUNT_ORIGIN,

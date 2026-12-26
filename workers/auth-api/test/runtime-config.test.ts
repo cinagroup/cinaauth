@@ -37,7 +37,7 @@ const makeEnv = (
 		CINAAUTH_DELIVERY_WEBHOOK_URL: "https://delivery.example.com/cinaauth",
 		CINAAUTH_DELIVERY_WEBHOOK_SECRET: strong("delivery"),
 		CINATOKEN_IDENTITY_EVENTS_URL:
-			"https://cinatoken.com/api/integrations/cinaauth/organization-events",
+			"https://token.cinaseek.si/api/integrations/cinaauth/organization-events",
 		CINATOKEN_IDENTITY_EVENTS_SECRET: strong("identity-events"),
 		CINAAUTH_URL: "https://auth.cinaseek.si",
 		HYPERDRIVE: {
@@ -106,7 +106,7 @@ describe("runtime config guardrails", () => {
 			pkce: true,
 			discoveryUrl: "https://idp.example.com/.well-known/openid-configuration",
 			redirectURI:
-				"https://accounts.cinaseek.si/api/auth/oauth2/callback/enterprise-idp",
+				"https://accounts.auth.cinaseek.si/api/auth/oauth2/callback/enterprise-idp",
 		};
 		expect(
 			getConfiguredAccountProviderIds(
@@ -180,10 +180,10 @@ describe("runtime config guardrails", () => {
 				CINAAUTH_CUTOVER_STATE: undefined,
 				CINAAUTH_URL: "http://auth.cinaseek.si",
 				CINAAUTH_ACCOUNT_ORIGIN: "",
-				CINAAUTH_ADMIN_ORIGIN: "https://admin.cinaseek.si/login",
+				CINAAUTH_ADMIN_ORIGIN: "https://admin.auth.cinaseek.si/login",
 				CINAAUTH_PASSKEY_RP_ID: "example.com",
 				CINAAUTH_LEGACY_ACCOUNT_ORIGIN: "",
-				CINAAUTH_OIDC_DEMO_ORIGIN: "http://oidc-demo.cinaseek.si",
+				CINAAUTH_OIDC_DEMO_ORIGIN: "http://oidc-demo.auth.cinaseek.si",
 			}),
 		);
 

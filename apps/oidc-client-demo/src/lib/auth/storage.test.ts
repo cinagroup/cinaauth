@@ -25,8 +25,8 @@ const createStorage = (): Storage => {
 const config: OidcClientConfig = {
 	issuer: "https://auth.cinaseek.si",
 	clientId: "cinaauth-oidc-demo",
-	redirectUri: "https://oidc-demo.cinaseek.si/callback",
-	postLogoutRedirectUri: "https://oidc-demo.cinaseek.si",
+	redirectUri: "https://oidc-demo.auth.cinaseek.si/callback",
+	postLogoutRedirectUri: "https://oidc-demo.auth.cinaseek.si",
 	scope: "openid profile email",
 };
 

@@ -28,7 +28,7 @@ describe("Agent authorization flow", () => {
 		const path = buildAgentApprovalStepUpPath(
 			"/device/capabilities?agent_id=agent_123&code=ABCD-2345",
 		);
-		const target = new URL(path, "https://accounts.cinaseek.si");
+		const target = new URL(path, "https://accounts.auth.cinaseek.si");
 		expect(target.pathname).toBe("/sign-in");
 		expect(target.searchParams.get("mode")).toBe("step-up");
 		expect(target.searchParams.get("callbackURL")).toBe(
@@ -37,7 +37,7 @@ describe("Agent authorization flow", () => {
 		expect(
 			new URL(
 				buildAgentApprovalStepUpPath("https://attacker.example/collect"),
-				"https://accounts.cinaseek.si",
+				"https://accounts.auth.cinaseek.si",
 			).searchParams.get("callbackURL"),
 		).toBe("/device/capabilities");
 	});

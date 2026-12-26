@@ -20,7 +20,7 @@ const readSource = (path: string) =>
 
 const signedSignUpQuery = new URLSearchParams([
 	["client_id", "cinaauth-oidc-demo"],
-	["redirect_uri", "https://oidc-demo.cinaseek.si/callback"],
+	["redirect_uri", "https://oidc-demo.auth.cinaseek.si/callback"],
 	["state", "state"],
 	["code_challenge", "challenge"],
 	["code_challenge_method", "S256"],
@@ -46,7 +46,7 @@ describe("Accounts authentication UI phase two contract", () => {
 	it("preserves signed OIDC context through unified email authentication", () => {
 		const target = new URL(
 			buildPreservedAuthPath("/sign-in", signedSignUpQuery, "/dashboard"),
-			"https://accounts.cinaseek.si",
+			"https://accounts.auth.cinaseek.si",
 		);
 
 		expect(hasSignedOidcAuthorizationQuery(target.searchParams)).toBe(true);
@@ -189,7 +189,7 @@ describe("Accounts authentication UI phase two contract", () => {
 			const onRequest = oauthProviderClient().fetchPlugins[0].hooks.onRequest;
 			const body = { email: "user@example.com", otp: "123456" };
 			const ctx = {
-				url: new URL(`/api/auth${path}`, "https://accounts.cinaseek.si"),
+				url: new URL(`/api/auth${path}`, "https://accounts.auth.cinaseek.si"),
 				method: "POST",
 				headers: new Headers({ "content-type": "application/json" }),
 				body: JSON.stringify(body),

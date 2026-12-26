@@ -5,7 +5,7 @@ import { classifyCloudflareEdgeMitigation } from "../../../scripts/cloudflare-ed
 import { deploymentFetch } from "../../../scripts/deployment-http.mjs";
 
 const API_BASE = "https://api.cloudflare.com/client/v4";
-const ORIGIN = "https://cinaauth-erasure.cinagroup.com";
+const ORIGIN = "https://erasure.auth.cinaseek.si";
 const MAX_ATTEMPTS = 3;
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 const REQUIRED_SECRETS = ["CINAAUTH_ERASURE_STORAGE_SECRET"];
@@ -305,7 +305,7 @@ const checkCustomDomain = async () => {
 		`/accounts/${accountId}/workers/domains`,
 	);
 	const remote = domains.find(
-		(domain) => domain.hostname === "cinaauth-erasure.cinagroup.com",
+		(domain) => domain.hostname === "erasure.auth.cinaseek.si",
 	);
 	if (!remote) {
 		fail("Privacy Erasure Worker Custom Domain is missing");

@@ -191,7 +191,7 @@ describe("organization identity event delivery", () => {
 		expect(fetch).not.toHaveBeenCalled();
 		const request = requests[0]!;
 		expect(request.url).toBe(
-			"https://cinatoken.com/api/integrations/cinaauth/organization-events",
+			"https://token.cinaseek.si/api/integrations/cinaauth/organization-events",
 		);
 		const body = await request.text();
 		const timestamp = request.headers.get("x-cinaauth-event-timestamp");

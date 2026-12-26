@@ -75,6 +75,21 @@ export const handleRequest = async (
 	}
 
 	const url = new URL(request.url);
+	if (
+		profile.environment === "production" &&
+		url.origin === "https://oidc-demo.cinaseek.si" &&
+		url.pathname === "/" &&
+		(request.method === "GET" || request.method === "HEAD")
+	) {
+		return new Response(null, {
+			status: 307,
+			headers: {
+				...failClosedSecurityHeaders,
+				"Cache-Control": "no-store",
+				Location: `${profile.applicationOrigin}/`,
+			},
+		});
+	}
 	const securityHeaders = createSecurityHeaders(profile);
 	if (url.origin !== profile.applicationOrigin) {
 		return json(

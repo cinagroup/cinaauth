@@ -169,7 +169,7 @@ const makeRequest = async (
 	const signature =
 		overrides.signature ?? `v1=${await signBody(body, inboundSecret)}`;
 	return new Request(
-		"https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase",
+		"https://erasure.auth.cinaseek.si/cinaauth/privacy/erase",
 		{
 			method: "POST",
 			headers: {
@@ -508,7 +508,7 @@ describe("privacy erasure Worker and Durable Object", () => {
 	it("exposes target IDs only to an authorized readiness check", async () => {
 		const harness = createHarness();
 		const publicReady = await dispatch(
-			new Request("https://cinaauth-erasure.cinagroup.com/ready"),
+			new Request("https://erasure.auth.cinaseek.si/ready"),
 			harness.env,
 		);
 		const publicBody = await publicReady.json<{
@@ -522,7 +522,7 @@ describe("privacy erasure Worker and Durable Object", () => {
 		});
 
 		const authorizedReady = await dispatch(
-			new Request("https://cinaauth-erasure.cinagroup.com/ready", {
+			new Request("https://erasure.auth.cinaseek.si/ready", {
 				headers: { Authorization: `Bearer ${inboundSecret}` },
 			}),
 			harness.env,
@@ -554,7 +554,7 @@ describe("privacy erasure Worker and Durable Object", () => {
 		});
 
 		const response = await dispatch(
-			new Request("https://cinaauth-erasure.cinagroup.com/ready", {
+			new Request("https://erasure.auth.cinaseek.si/ready", {
 				headers: { Authorization: `Bearer ${inboundSecret}` },
 			}),
 			harness.env,

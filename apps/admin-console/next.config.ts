@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
 			process.env.NEXT_PUBLIC_CINAUTH_BASE_URL ?? "https://auth.cinaseek.si",
 		NEXT_PUBLIC_CINAUTH_AUTH_URL:
 			process.env.NEXT_PUBLIC_CINAUTH_AUTH_URL ??
-			"https://accounts.cinaseek.si",
+			"https://accounts.auth.cinaseek.si",
 	},
 };
 

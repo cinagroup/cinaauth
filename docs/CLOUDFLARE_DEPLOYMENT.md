@@ -4,6 +4,24 @@
 Worker 只能通过 Hyperdrive 连接；登录限流由 SQLite Durable Object 分片原子执行，
 不再使用 D1 热行或 isolate 内存计数。
 
+## 生产域名
+
+OIDC issuer 保持 `https://auth.cinaseek.si`，Passkey RP ID 保持 `cinaseek.si`。
+下面每个入口都单独绑定 Worker Custom Domain。登录来源与回调地址按完整域名校验。
+
+| 服务 | 生产入口 |
+| --- | --- |
+| 账户中心 | `accounts.auth.cinaseek.si` |
+| 管理台 | `admin.auth.cinaseek.si` |
+| OIDC 验收客户端 | `oidc-demo.auth.cinaseek.si` |
+| 消息投递 | `delivery.auth.cinaseek.si` |
+| 隐私删除 | `erasure.auth.cinaseek.si` |
+
+首次切换前，先把新账户域名绑定到当前的 `cinaauth-demo`，确认 HTTPS 和两项预检接口可用。
+按[切换清单](../workers/auth-api/DEPLOYMENT.md#production-domain-migration)更新
+[OAuth 回调](CINAAUTH_OAUTH_PRODUCTION.md)、Reown 和 Turnstile 白名单。
+旧页面入口只负责跳转。登录回调和签名请求须直接使用新地址。
+
 ## 架构
 
 ```text
@@ -96,7 +114,7 @@ pnpm --dir workers/delivery run acceptance:providers -- --send
 Delivery ID 验证 KV 去重。只有操作员确认邮箱和手机均收到消息后，才可将真实投递
 E2E 标记为通过。
 
-`cinaauth-delivery.cinagroup.com` 使用 Worker Custom Domain，由 Cloudflare 管理 DNS
+`delivery.auth.cinaseek.si` 使用 Worker Custom Domain，由 Cloudflare 管理 DNS
 目标和证书；不要改回缺少代理 DNS 记录的 route-only 主机名。
 投递 Worker 使用 `X-CinaAuth-Delivery-Signature` 验证签名，认证 Worker 不会把
 投递密钥写入日志或响应。
@@ -111,7 +129,7 @@ GitHub Actions 还需要 `CINAAUTH_HYPERDRIVE_ID`、`CLOUDFLARE_API_TOKEN`、
 `CINAAUTH_ERASURE_STORAGE_SECRET`；投递共享密钥与提供商凭据按各自的 Secrets Store
 或部署后控制面流程管理。
 流水线只有在迁移与 `/api/ready` 都成功后，才继续检查
-`accounts.cinaseek.si/api/auth/get-session`。
+`accounts.auth.cinaseek.si/api/auth/get-session`。
 
 完整运维说明见 `workers/auth-api/DEPLOYMENT.md`。
 

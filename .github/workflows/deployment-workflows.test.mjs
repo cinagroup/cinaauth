@@ -79,13 +79,21 @@ test("production origins deploy and probe the canonical .si hosts", () => {
 	assert.equal(auth.vars.CINAAUTH_URL, "https://auth.cinaseek.si");
 	assert.equal(
 		auth.vars.CINAAUTH_ACCOUNT_ORIGIN,
-		"https://accounts.cinaseek.si",
+		"https://accounts.auth.cinaseek.si",
 	);
-	assert.equal(auth.vars.CINAAUTH_ADMIN_ORIGIN, "https://admin.cinaseek.si");
+	assert.equal(
+		auth.vars.CINAAUTH_ADMIN_ORIGIN,
+		"https://admin.auth.cinaseek.si",
+	);
 	assert.equal(auth.vars.CINAAUTH_PASSKEY_RP_ID, "cinaseek.si");
+	assert.equal(auth.vars.CINAAUTH_LEGACY_ACCOUNT_ORIGIN, undefined);
+	assert.equal(
+		auth.vars.CINAAUTH_CINATOKEN_ORIGIN,
+		"https://token.cinaseek.si",
+	);
 	assert.equal(
 		auth.vars.CINAAUTH_OIDC_DEMO_ORIGIN,
-		"https://oidc-demo.cinaseek.si",
+		"https://oidc-demo.auth.cinaseek.si",
 	);
 	assert.ok(
 		auth.routes.some(
@@ -101,6 +109,21 @@ test("production origins deploy and probe the canonical .si hosts", () => {
 	assert.ok(account.includes(`${auth.vars.CINAAUTH_ACCOUNT_ORIGIN}/`));
 	assert.ok(admin.includes(`${auth.vars.CINAAUTH_ADMIN_ORIGIN}/login`));
 	assert.ok(oidcClient.includes(auth.vars.CINAAUTH_OIDC_DEMO_ORIGIN));
+	for (const [directory, hostname] of [
+		["delivery", "delivery.auth.cinaseek.si"],
+		["privacy-erasure", "erasure.auth.cinaseek.si"],
+	]) {
+		const { routes } = JSON.parse(
+			readFileSync(
+				new URL(`../../workers/${directory}/wrangler.json`, import.meta.url),
+				"utf8",
+			),
+		);
+		assert.deepEqual(routes, [{ pattern: hostname, custom_domain: true }]);
+	}
+	assert.ok(
+		central.includes("https://delivery.auth.cinaseek.si/cinaauth/delivery"),
+	);
 });
 
 const jobBlock = (source, job, nextJob) => {
@@ -371,7 +394,7 @@ test("Account Portal smoke verifies the legacy custom domain across Cloudflare b
 	assert.match(smoke, /legacy_status" = "308"/);
 	assert.match(
 		smoke,
-		/legacy_location" = "https:\/\/accounts\.cinaseek\.si\/sign-in\?callbackURL=%2Fdashboard"/,
+		/legacy_location" = "https:\/\/accounts\.auth\.cinaseek\.si\/sign-in\?callbackURL=%2Fdashboard"/,
 	);
 	assert.match(smoke, /cf-mitigated:\[\[:space:\]\]\*challenge/);
 	assert.match(smoke, /\^cf-ray:/);
@@ -525,12 +548,12 @@ test("planned SIWE and the Accounts bundle are verified before Worker deployment
 	assert.match(preflight, /CINAAUTH_EMAIL_AUTH_GATE: portal-compatible/);
 	assert.match(
 		preflight,
-		/CINAAUTH_CAPABILITIES_URL: https:\/\/accounts\.cinaseek\.si\/api\/auth\/capabilities/,
+		/CINAAUTH_CAPABILITIES_URL: https:\/\/accounts\.auth\.cinaseek\.si\/api\/auth\/capabilities/,
 	);
 	assert.match(account, /CINAAUTH_EMAIL_AUTH_GATE: runtime-configurable/);
 	assert.match(
 		account,
-		/CINAAUTH_CAPABILITIES_URL: https:\/\/accounts\.cinaseek\.si\/api\/auth\/capabilities/,
+		/CINAAUTH_CAPABILITIES_URL: https:\/\/accounts\.auth\.cinaseek\.si\/api\/auth\/capabilities/,
 	);
 	assert.match(preflight, /pnpm run build:cf/);
 	assert.match(
@@ -540,7 +563,7 @@ test("planned SIWE and the Accounts bundle are verified before Worker deployment
 	assert.match(preflight, /NEXT_PUBLIC_SIWE_WALLET_UI_ENABLED/);
 	assert.match(
 		preflight,
-		/CINAAUTH_ACCOUNT_BUILD_READINESS_URL: https:\/\/accounts\.cinaseek\.si\/api\/build-readiness/,
+		/CINAAUTH_ACCOUNT_BUILD_READINESS_URL: https:\/\/accounts\.auth\.cinaseek\.si\/api\/build-readiness/,
 	);
 	for (const contract of [
 		"lib/auth-runtime-config.test.ts",
@@ -838,9 +861,15 @@ test("frontends rely on Auth readiness and configured bindings", () => {
 });
 
 test("OIDC acceptance validates its explicit production target", () => {
+	assert.match(oidcClient, /^  workflow_call:/m);
+	assert.doesNotMatch(oidcClient, /^  push:/m);
+	assert.match(
+		central,
+		/needs: deploy-account-portal\s+uses: \.\/\.github\/workflows\/deploy-oidc-client-demo\.yml/,
+	);
 	assert.match(
 		oidcClient,
-		/CINAAUTH_OIDC_DEMO_TARGET_ORIGIN: https:\/\/oidc-demo\.cinaseek\.si/,
+		/CINAAUTH_OIDC_DEMO_TARGET_ORIGIN: https:\/\/oidc-demo\.auth\.cinaseek\.si/,
 	);
 	assert.match(oidcClient, /pnpm run check:production/);
 	assert.doesNotMatch(oidcClient, /env\.staging|deploy-siwe-staging/);

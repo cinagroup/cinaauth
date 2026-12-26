@@ -857,7 +857,8 @@ const parseAndUpsertGenericProvider = async (
 	}
 
 	const accountOrigin = new URL(
-		dependencies.env.CINAAUTH_ACCOUNT_ORIGIN ?? "https://accounts.cinaseek.si",
+		dependencies.env.CINAAUTH_ACCOUNT_ORIGIN ??
+			"https://accounts.auth.cinaseek.si",
 	).origin;
 	const providerId = body.providerId;
 	const extras: Record<string, unknown> = {};

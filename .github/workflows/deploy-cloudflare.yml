@@ -242,8 +242,8 @@ jobs:
 
       - name: Validate planned SIWE and Reown build parity
         env:
-          CINAAUTH_ACCOUNT_BUILD_READINESS_URL: https://accounts.cinaseek.si/api/build-readiness
-          CINAAUTH_CAPABILITIES_URL: https://accounts.cinaseek.si/api/auth/capabilities
+          CINAAUTH_ACCOUNT_BUILD_READINESS_URL: https://accounts.auth.cinaseek.si/api/build-readiness
+          CINAAUTH_CAPABILITIES_URL: https://accounts.auth.cinaseek.si/api/auth/capabilities
           CINAAUTH_EMAIL_AUTH_GATE: portal-compatible
           CINAAUTH_PLANNED_WORKER_CONFIG: ../../workers/auth-api/wrangler.json
           REOWN_PROJECT_ID: ${{ secrets.REOWN_PROJECT_ID }}
@@ -255,7 +255,7 @@ jobs:
         run: pnpm run build:cf
         env:
           CINAAUTH_URL: https://auth.cinaseek.si
-          NEXT_PUBLIC_CINAAUTH_API_URL: https://accounts.cinaseek.si
+          NEXT_PUBLIC_CINAAUTH_API_URL: https://accounts.auth.cinaseek.si
           NEXT_PUBLIC_REOWN_PROJECT_ID: ${{ secrets.REOWN_PROJECT_ID }}
 
   deploy-delivery:
@@ -425,7 +425,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CINAAUTH_MIGRATION_TOKEN: ${{ secrets.CINAAUTH_MIGRATION_TOKEN }}
-          CINAAUTH_DELIVERY_WEBHOOK_URL: https://cinaauth-delivery.cinagroup.com/cinaauth/delivery
+          CINAAUTH_DELIVERY_WEBHOOK_URL: https://delivery.auth.cinaseek.si/cinaauth/delivery
           OAUTH_PAIRWISE_SECRET: ${{ secrets.OAUTH_PAIRWISE_SECRET }}
           GENERIC_OAUTH_CONFIG: ${{ secrets.GENERIC_OAUTH_CONFIG }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -504,4 +504,10 @@ jobs:
     name: Deploy Admin Console
     needs: deploy-worker
     uses: ./.github/workflows/deploy-admin-console.yml
+    secrets: inherit
+
+  deploy-oidc-client-demo:
+    name: Deploy OIDC Acceptance Client
+    needs: deploy-account-portal
+    uses: ./.github/workflows/deploy-oidc-client-demo.yml
     secrets: inherit

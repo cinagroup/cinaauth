@@ -12,8 +12,8 @@ the other frontend's routing or deployment authority.
 ```text
 cinaauth/
   apps/
-    account-portal/       # accounts.cinaseek.si
-    admin-console/        # admin.cinaseek.si
+    account-portal/       # accounts.auth.cinaseek.si
+    admin-console/        # admin.auth.cinaseek.si
   workers/
     auth-api/             # auth.cinaseek.si
     delivery/             # queued email/SMS delivery
@@ -33,11 +33,12 @@ migration.
 
 | Deployment                        | Audience                                 | Authority                                                          | Cloudflare dependency                                                                 |
 | --------------------------------- | ---------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `accounts.cinaseek.si`            | normal users                             | login, recovery, account and organization self-service             | `AUTH_WORKER -> cinaauth-api`                                                         |
-| `admin.cinaseek.si`               | `super_admin`, `security_admin`          | privileged operational workflows                                   | `AUTH_WORKER -> cinaauth-api`                                                         |
+| `accounts.auth.cinaseek.si`       | normal users                             | login, recovery, account and organization self-service             | `AUTH_WORKER -> cinaauth-api`                                                         |
+| `admin.auth.cinaseek.si`          | `super_admin`, `security_admin`          | privileged operational workflows                                   | `AUTH_WORKER -> cinaauth-api`                                                         |
 | `auth.cinaseek.si`                | applications and internal frontends      | session issuance, policy enforcement, OAuth/OIDC and identity data | Hyperdrive, Durable Objects, Queues, `CINAAUTH_DELIVERY_SERVICE -> cinaauth-delivery` |
-| `cinaauth-delivery.cinagroup.com` | Auth Worker and provider acceptance only | signed email/SMS dispatch and per-channel readiness                | Resend or Cloudflare Email, Twilio, replay-prevention KV                              |
-| `cinaauth-erasure.cinagroup.com`  | Auth Worker only                         | idempotent downstream privacy erasure coordination                 | SQLite Durable Objects, signed HTTPS targets                                          |
+| `oidc-demo.auth.cinaseek.si`      | OIDC acceptance users | public authorization code client with PKCE | Worker assets |
+| `delivery.auth.cinaseek.si`       | Auth Worker and provider acceptance only | signed email/SMS dispatch and per-channel readiness                | Resend or Cloudflare Email, Twilio, replay-prevention KV                              |
+| `erasure.auth.cinaseek.si`        | Auth Worker only                         | idempotent downstream privacy erasure coordination                 | SQLite Durable Objects, signed HTTPS targets                                          |
 
 Browser authentication stays same-origin on each frontend. Server route
 handlers rebuild the upstream request and call the Auth Worker through Service
@@ -70,24 +71,21 @@ unavailable readiness as disabled, while Auth independently returns a fail-close
 ## Entry-point policy
 
 * `/admin` on the account portal permanently redirects to
-  `https://admin.cinaseek.si`.
-* `demo-auth.cinagroup.com` remains temporarily attached to the account Worker
-  only to issue a permanent redirect to `accounts.cinaseek.si`.
-* The legacy hostname remains in the explicit Auth/Turnstile allow-list during
-  the redirect window. It can be removed after traffic and OAuth callback logs
-  show no remaining clients.
+  `https://admin.auth.cinaseek.si`.
+* The previous Accounts and Admin hosts redirect page reads to their new
+  hosts. The former OIDC demo redirects its root. `demo-auth.cinagroup.com`
+  retains its permanent Accounts page redirect. The aliases stay outside
+  production Auth trust and Turnstile configuration.
+* The issuer remains `https://auth.cinaseek.si` and Passkey RP ID remains
+  `cinaseek.si`. See the [cutover sequence](../workers/auth-api/DEPLOYMENT.md#production-domain-migration).
 
-## Independent delivery
+## Release order
 
-* `.github/workflows/deploy-account-portal.yml` deploys only the account portal.
-* `.github/workflows/deploy-admin-console.yml` deploys only the admin console.
-* `.github/workflows/deploy-cloudflare.yml` deploys Delivery, Privacy Erasure,
-  and the authoritative Auth Worker. Auth deploy waits for both supporting
-  workers to pass their remote gates.
-
-Changes to a shared package trigger only its consumer workflows. Each frontend
-has its own concurrency group, test/build gate, Cloudflare deployment, and smoke
-test.
+The central `.github/workflows/deploy-cloudflare.yml` workflow waits for both
+Delivery and Privacy Erasure remote gates before deploying Auth. It then calls
+the Accounts and Admin deployment workflows. Accounts must pass its smoke
+checks before the OIDC acceptance client deploys. Each frontend retains its
+own concurrency group and validation steps.
 
 ## Data and rate limiting
 

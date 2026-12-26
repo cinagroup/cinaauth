@@ -31,7 +31,7 @@ const createCoreEnv = () => {
 			...process.env,
 			CINAAUTH_MIGRATION_TOKEN: "b".repeat(32),
 			CINAAUTH_DELIVERY_WEBHOOK_URL:
-				"https://cinaauth-delivery.cinagroup.com/cinaauth/delivery",
+				"https://delivery.auth.cinaseek.si/cinaauth/delivery",
 		}).filter(([name]) => name !== "CLOUDFLARE_ENV"),
 	);
 	for (const legacyName of [
@@ -190,10 +190,7 @@ test("staging fails closed before secret validation, Wrangler resolution, spawn,
 		/isolated staging inventory and Wrangler environment are complete/,
 	);
 	assert.deepEqual(effects, []);
-	assert.doesNotMatch(
-		JSON.stringify(effects),
-		/cinaauth-erasure\.cinagroup\.com/,
-	);
+	assert.doesNotMatch(JSON.stringify(effects), /erasure\.auth\.cinaseek\.si/);
 });
 
 test("production dry-run requires an explicit target and never resolves or spawns Wrangler", () => {
@@ -252,7 +249,7 @@ test("stages mutable secrets in one versioned stdin bulk call without activating
 		CINAAUTH_MIGRATION_TOKEN: env.CINAAUTH_MIGRATION_TOKEN,
 		CINAAUTH_DELIVERY_WEBHOOK_URL: env.CINAAUTH_DELIVERY_WEBHOOK_URL,
 		CINAAUTH_ERASURE_WEBHOOK_URL:
-			"https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase",
+			"https://erasure.auth.cinaseek.si/cinaauth/privacy/erase",
 		OAUTH_PAIRWISE_SECRET: env.OAUTH_PAIRWISE_SECRET,
 	});
 	assert.equal(
@@ -293,7 +290,7 @@ test("pins the erasure webhook to the canonical production endpoint", () => {
 	assert.equal(calls.length, 1);
 	assert.equal(
 		JSON.parse(calls[0].options.input).CINAAUTH_ERASURE_WEBHOOK_URL,
-		"https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase",
+		"https://erasure.auth.cinaseek.si/cinaauth/privacy/erase",
 	);
 	assert.doesNotMatch(calls[0].options.input, /operator-controlled\.example/);
 	assert.doesNotMatch(messages.join("\n"), /operator-controlled\.example/);

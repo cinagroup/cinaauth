@@ -161,20 +161,17 @@ const signedRequest = async (
 		secret,
 		`${timestamp}.${deliveryId}.${body}`,
 	);
-	return new Request(
-		"https://cinaauth-delivery.cinagroup.com/cinaauth/delivery",
-		{
-			method: "POST",
-			headers: {
-				Authorization: `Bearer ${secret}`,
-				"Content-Type": "application/json",
-				"X-CinaAuth-Delivery-Id": deliveryId,
-				"X-CinaAuth-Delivery-Timestamp": timestamp,
-				"X-CinaAuth-Delivery-Signature": `v1=${signature}`,
-			},
-			body,
+	return new Request("https://delivery.auth.cinaseek.si/cinaauth/delivery", {
+		method: "POST",
+		headers: {
+			Authorization: `Bearer ${secret}`,
+			"Content-Type": "application/json",
+			"X-CinaAuth-Delivery-Id": deliveryId,
+			"X-CinaAuth-Delivery-Timestamp": timestamp,
+			"X-CinaAuth-Delivery-Signature": `v1=${signature}`,
 		},
-	);
+		body,
+	});
 };
 
 const signedConfigRequest = async (
@@ -192,7 +189,7 @@ const signedConfigRequest = async (
 		`${timestamp}.${idempotencyKey}.${body}`,
 	);
 	return new Request(
-		`https://cinaauth-delivery.cinagroup.com/cinaauth/delivery/config/${path}`,
+		`https://delivery.auth.cinaseek.si/cinaauth/delivery/config/${path}`,
 		{
 			method: "POST",
 			headers: {
@@ -280,14 +277,14 @@ describe("provider requests", () => {
 				kind: "magic-link",
 				payload: {
 					email: "user@example.com",
-					url: "https://accounts.cinaseek.si/sign-in/magic-link",
+					url: "https://accounts.auth.cinaseek.si/sign-in/magic-link",
 				},
 			},
 			{
 				kind: "password-reset",
 				payload: {
 					email: "user@example.com",
-					url: "https://accounts.cinaseek.si/reset-password",
+					url: "https://accounts.auth.cinaseek.si/reset-password",
 				},
 			},
 		];
@@ -479,7 +476,7 @@ describe("delivery worker", () => {
 		const env = makeEnv();
 
 		const response = await fetchWorker(
-			new Request("https://cinaauth-delivery.cinagroup.com/ready", {
+			new Request("https://delivery.auth.cinaseek.si/ready", {
 				headers: {
 					Authorization: `Bearer ${env.CINAAUTH_DELIVERY_WEBHOOK_SECRET}`,
 				},
@@ -503,7 +500,7 @@ describe("delivery worker", () => {
 		});
 
 		const response = await fetchWorker(
-			new Request("https://cinaauth-delivery.cinagroup.com/ready", {
+			new Request("https://delivery.auth.cinaseek.si/ready", {
 				headers: {
 					Authorization: `Bearer ${env.CINAAUTH_DELIVERY_WEBHOOK_SECRET}`,
 				},
@@ -524,7 +521,7 @@ describe("delivery worker", () => {
 		});
 
 		const response = await fetchWorker(
-			new Request("https://cinaauth-delivery.cinagroup.com/ready"),
+			new Request("https://delivery.auth.cinaseek.si/ready"),
 			env,
 		);
 		expect(response.status).toBe(503);
@@ -541,7 +538,7 @@ describe("delivery worker", () => {
 		});
 
 		const response = await fetchWorker(
-			new Request("https://cinaauth-delivery.cinagroup.com/ready", {
+			new Request("https://delivery.auth.cinaseek.si/ready", {
 				headers: {
 					Authorization: `Bearer ${env.CINAAUTH_DELIVERY_WEBHOOK_SECRET}`,
 				},

@@ -5,7 +5,7 @@ import {
 	parseProductionGenericOAuthConfig,
 } from "../src/oauth-config";
 
-const ACCOUNT_ORIGIN = "https://accounts.cinaseek.si";
+const ACCOUNT_ORIGIN = "https://accounts.auth.cinaseek.si";
 
 const provider = {
 	providerId: "github",

@@ -8,9 +8,9 @@ import {
 
 const productionProfile = {
 	environment: "production",
-	applicationOrigin: "https://oidc-demo.cinaseek.si",
+	applicationOrigin: "https://oidc-demo.auth.cinaseek.si",
 	issuer: "https://auth.cinaseek.si",
-	accountOrigin: "https://accounts.cinaseek.si",
+	accountOrigin: "https://accounts.auth.cinaseek.si",
 	clientId: "cinaauth-oidc-demo",
 };
 
@@ -81,14 +81,14 @@ describe("OIDC production acceptance profile", () => {
 
 	it("requires an explicit canonical target origin", () => {
 		assert.equal(
-			resolveProductionTargetOrigin("https://oidc-demo.cinaseek.si"),
-			"https://oidc-demo.cinaseek.si",
+			resolveProductionTargetOrigin("https://oidc-demo.auth.cinaseek.si"),
+			"https://oidc-demo.auth.cinaseek.si",
 		);
 		for (const value of [
 			undefined,
-			"http://oidc-demo.cinaseek.si",
-			"https://oidc-demo.cinaseek.si/",
-			"https://OIDC-DEMO.cinaseek.si",
+			"http://oidc-demo.auth.cinaseek.si",
+			"https://oidc-demo.auth.cinaseek.si/",
+			"https://OIDC-DEMO.auth.cinaseek.si",
 		]) {
 			assert.throws(
 				() => resolveProductionTargetOrigin(value),
@@ -105,8 +105,8 @@ describe("OIDC production acceptance profile", () => {
 			}),
 			{
 				...productionProfile,
-				redirectUri: "https://oidc-demo.cinaseek.si/callback",
-				postLogoutRedirectUri: "https://oidc-demo.cinaseek.si",
+				redirectUri: "https://oidc-demo.auth.cinaseek.si/callback",
+				postLogoutRedirectUri: "https://oidc-demo.auth.cinaseek.si",
 				scope: "openid profile email",
 			},
 		);
@@ -116,7 +116,7 @@ describe("OIDC production acceptance profile", () => {
 		assert.throws(
 			() =>
 				resolveProductionAcceptanceProfile({
-					targetOrigin: "https://oidc-demo.cinaseek.si",
+					targetOrigin: "https://oidc-demo.auth.cinaseek.si",
 					profileInput: {
 						environment: "staging",
 						applicationOrigin: "https://oidc-demo-staging.example.com",

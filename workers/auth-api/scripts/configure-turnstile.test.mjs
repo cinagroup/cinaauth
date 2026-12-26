@@ -9,6 +9,11 @@ import {
 } from "./configure-turnstile.mjs";
 
 test("uses a unique and sorted production hostname allow-list", () => {
+	assert.deepEqual([...DEFAULT_TURNSTILE_DOMAINS].sort(), [
+		"accounts.auth.cinaseek.si",
+		"admin.auth.cinaseek.si",
+		"auth.cinaseek.si",
+	]);
 	assert.deepEqual(
 		parseTurnstileDomains(),
 		[...DEFAULT_TURNSTILE_DOMAINS].sort(),

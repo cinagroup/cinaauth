@@ -5,7 +5,7 @@
 </p>
 
 This is the user-facing CinaSeek sign-in and account center deployed at
-[`accounts.cinaseek.si`](https://accounts.cinaseek.si). It is a separately
+[`accounts.auth.cinaseek.si`](https://accounts.auth.cinaseek.si). It is a separately
 deployed Next.js frontend backed by the authoritative CinaAuth Worker at
 `auth.cinaseek.si`.
 

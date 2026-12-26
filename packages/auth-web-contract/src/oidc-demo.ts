@@ -1,5 +1,5 @@
 /** Canonical production origin for the public CinaAuth OIDC acceptance client. */
-export const OIDC_DEMO_ORIGIN = "https://oidc-demo.cinaseek.si";
+export const OIDC_DEMO_ORIGIN = "https://oidc-demo.auth.cinaseek.si";
 
 /** Canonical issuer used by the public CinaAuth OIDC acceptance client. */
 export const OIDC_DEMO_ISSUER = "https://auth.cinaseek.si";
@@ -8,7 +8,7 @@ export const OIDC_DEMO_ISSUER = "https://auth.cinaseek.si";
 export const OIDC_DEMO_CLIENT_ID = "cinaauth-oidc-demo";
 
 /** Canonical production Account Portal origin used for authorization UI. */
-export const OIDC_DEMO_ACCOUNT_ORIGIN = "https://accounts.cinaseek.si";
+export const OIDC_DEMO_ACCOUNT_ORIGIN = "https://accounts.auth.cinaseek.si";
 
 /** Exact authorization-code redirect URI registered for the acceptance client. */
 export const OIDC_DEMO_REDIRECT_URI = `${OIDC_DEMO_ORIGIN}/callback`;

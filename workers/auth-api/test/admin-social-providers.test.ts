@@ -11,10 +11,10 @@ import {
 import type { CinaAuthDatabase } from "../src/database";
 import type { CloudflareBindings } from "../src/env";
 
-const ADMIN_ORIGIN = "https://admin.cinaseek.si";
+const ADMIN_ORIGIN = "https://admin.auth.cinaseek.si";
 
 const env = {
-	CINAAUTH_ACCOUNT_ORIGIN: "https://accounts.cinaseek.si",
+	CINAAUTH_ACCOUNT_ORIGIN: "https://accounts.auth.cinaseek.si",
 } as CloudflareBindings;
 
 const makeDatabase = () => {

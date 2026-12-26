@@ -21,8 +21,8 @@ export const cinaauthConfig = {
 	requestOrigin: required("CINAUTH_REQUEST_ORIGIN", adminOrigin),
 	/** API host — session check + admin API calls. */
 	baseUrl: required("CINAUTH_BASE_URL", "http://localhost:2025"),
-	/** Frontend host (demo-auth.cinagroup.com) — login/sign-out page redirects. */
-	authUrl: required("CINAUTH_AUTH_URL", "https://accounts.cinaseek.si"),
+	/** Account Portal origin for login and sign-out redirects. */
+	authUrl: required("CINAUTH_AUTH_URL", "https://accounts.auth.cinaseek.si"),
 	allowedRoles: (
 		process.env.CINAADMIN_ALLOWED_ROLES ?? ADMIN_CONSOLE_ROLES.join(",")
 	)

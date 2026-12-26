@@ -260,7 +260,7 @@ const checkWorkerSettings = async () => {
 };
 
 const checkZoneAndRoute = async () => {
-	const hostname = "cinaauth-delivery.cinagroup.com";
+	const hostname = "delivery.auth.cinaseek.si";
 	const route = config.routes?.find(
 		(item) => item.pattern === hostname || item.pattern === `${hostname}/*`,
 	);
@@ -325,7 +325,7 @@ const checkZoneAndRoute = async () => {
 };
 
 const checkPublicEndpoints = async (allowEdgeMitigation) => {
-	const root = await publicFetch("https://cinaauth-delivery.cinagroup.com/");
+	const root = await publicFetch("https://delivery.auth.cinaseek.si/");
 	if (root) {
 		const isEdgeMitigated = await markEdgeMitigatedEndpoint(
 			root,
@@ -344,9 +344,7 @@ const checkPublicEndpoints = async (allowEdgeMitigation) => {
 			}
 		}
 	}
-	const ready = await publicFetch(
-		"https://cinaauth-delivery.cinagroup.com/ready",
-	);
+	const ready = await publicFetch("https://delivery.auth.cinaseek.si/ready");
 	if (!ready) return;
 	if (
 		await markEdgeMitigatedEndpoint(

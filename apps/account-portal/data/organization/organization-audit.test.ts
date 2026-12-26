@@ -21,7 +21,7 @@ const createRecord = (index: number) => ({
 	result: "success",
 	actorId: `user-${index}`,
 	actorRole: "owner",
-	actorSite: "accounts.cinaseek.si",
+	actorSite: "accounts.auth.cinaseek.si",
 	targetType: "organization",
 	targetId: "organization-1",
 	metadata: null,

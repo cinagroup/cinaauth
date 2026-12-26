@@ -66,7 +66,7 @@ execSync("node post-build-patch.js", {
 从 Next.js 16.2.6 降级到 15.0.0 以获得更好的 OpenNext 兼容性
 
 ### 5. Worker 间通信：使用 Service Binding
-**问题**：demo-auth.cinagroup.com 不应依赖公网回源访问 auth.cinaseek.si
+**问题**：accounts.auth.cinaseek.si 不应依赖公网回源访问 auth.cinaseek.si
 **原因**：Cloudflare Workers 不能通过公网域名互相访问，会导致循环检测
 **解决方案**：使用 Cloudflare Service Binding 实现 Worker 间内部通信
 
@@ -122,25 +122,22 @@ if (url.pathname.startsWith("/api/auth/") && env.AUTH_WORKER) {
 - ✅ 自动处理 CORS
 - ✅ 错误处理：如果 Binding 或 Auth URL 配置不可用，返回 503，且不重试公网
 
-## 部署结果
+## 生产入口及验证
 
-✅ **成功部署**：
-- Worker: `cinaauth-demo`
-- 自定义域名: `demo-auth.cinagroup.com`
-- 首页: https://demo-auth.cinagroup.com/ ✅ (200 OK)
-- 登录页: https://demo-auth.cinagroup.com/sign-in ✅
-- **API 端点**: https://demo-auth.cinagroup.com/api/auth/* ✅ (通过 Service Binding 工作)
-
-### 验证测试
+`cinaauth-demo` 的主域名为 `accounts.auth.cinaseek.si`。首次切换前，按
+[生产域名迁移说明](../../workers/auth-api/DEPLOYMENT.md#production-domain-migration)
+预绑定主域名，确认就绪检查可直接访问。旧域名只保留页面跳转。
+浏览器需在新域名重新建立会话。Passkey RP ID 保持 `cinaseek.si`。
 
 ```bash
-# 测试首页
-curl -I https://demo-auth.cinagroup.com/
-# HTTP/2 200
-
-# 测试 API 端点
-curl https://demo-auth.cinagroup.com/api/auth/get-session
-# null (正确的未认证响应)
+# 检查新入口和同源会话接口
+curl -I https://accounts.auth.cinaseek.si/
+curl https://accounts.auth.cinaseek.si/api/auth/get-session
+# 两个旧登录入口应分别返回 307 和 308
+curl -I https://accounts.cinaseek.si/sign-in
+curl -I https://demo-auth.cinagroup.com/sign-in
+# 旧接口应返回 421，不能重定向登录凭据
+curl -I https://accounts.cinaseek.si/api/auth/get-session
 ```
 
 ## 修改的文件

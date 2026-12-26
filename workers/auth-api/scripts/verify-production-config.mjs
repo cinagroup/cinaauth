@@ -2258,7 +2258,7 @@ checkIncludesAll(
 checkIncludesAll(
 	developerConsoleDoc,
 	[
-		"https://accounts.cinaseek.si/dashboard/developer",
+		"https://accounts.auth.cinaseek.si/dashboard/developer",
 		"client_secret_basic",
 		"public clients and must use PKCE",
 		"created within the last 15 minutes",
@@ -2532,15 +2532,15 @@ checkIncludesAll(
 checkIncludesAll(
 	oauthProductionDoc,
 	[
-		"https://accounts.cinaseek.si",
+		"https://accounts.auth.cinaseek.si",
 		"oneTapClientId",
 		"Authorized JavaScript origin",
 		"权威能力响应启用 One Tap",
 		"只有 `/sign-in` 一个“登录或创建账号”入口",
 		"disableImplicitSignUp: false",
 		"disableSignUp: false",
-		"https://accounts.cinaseek.si/api/auth/callback/google",
-		"https://accounts.cinaseek.si/api/auth/oauth2/callback/<providerId>",
+		"https://accounts.auth.cinaseek.si/api/auth/callback/google",
+		"https://accounts.auth.cinaseek.si/api/auth/oauth2/callback/<providerId>",
 		"GENERIC_OAUTH_CONFIG",
 		"requireIssuerValidation",
 		"Wrangler stdin",
@@ -2702,9 +2702,20 @@ check(
 );
 checkIncludesAll(
 	authProxyRouteTs,
-	["createAuthProxyResponse", "return createAuthProxyResponse(response)"],
+	["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].map(
+		(method) => `export const ${method} = proxyRequest`,
+	),
 	authProxyRouteFile,
-	"every auth proxy method must use the multi-cookie-safe response builder",
+	"every auth proxy method must use the shared handler",
+);
+check(
+	authProxyRouteTs.includes("return createAuthProxyResponse(response)") ||
+		(authProxyRouteTs.includes(
+			"const proxied = createAuthProxyResponse(response)",
+		) &&
+			authProxyRouteTs.includes("return proxied;") &&
+			authProxyRouteTs.includes("return shopLogoutPage(request, proxied,")),
+	`${rel(authProxyRouteFile)} must preserve the multi-cookie-safe response on sign-in and logout`,
 );
 checkIncludesAll(
 	auditCaptureTs,
@@ -3231,14 +3242,14 @@ check(
 	"CINAAUTH_URL must point at https://auth.cinaseek.si",
 );
 check(
-	wrangler.vars?.CINAAUTH_ACCOUNT_ORIGIN === "https://accounts.cinaseek.si" &&
-		wrangler.vars?.CINAAUTH_ADMIN_ORIGIN === "https://admin.cinaseek.si" &&
+	wrangler.vars?.CINAAUTH_ACCOUNT_ORIGIN ===
+		"https://accounts.auth.cinaseek.si" &&
+		wrangler.vars?.CINAAUTH_ADMIN_ORIGIN === "https://admin.auth.cinaseek.si" &&
 		wrangler.vars?.CINAAUTH_PASSKEY_RP_ID === "cinaseek.si" &&
-		wrangler.vars?.CINAAUTH_LEGACY_ACCOUNT_ORIGIN ===
-			"https://demo-auth.cinagroup.com" &&
+		wrangler.vars?.CINAAUTH_LEGACY_ACCOUNT_ORIGIN === undefined &&
 		wrangler.vars?.CINAAUTH_OIDC_DEMO_ENVIRONMENT === "production" &&
 		wrangler.vars?.CINAAUTH_OIDC_DEMO_ORIGIN ===
-			"https://oidc-demo.cinaseek.si" &&
+			"https://oidc-demo.auth.cinaseek.si" &&
 		wrangler.vars?.CINAAUTH_OIDC_DEMO_CLIENT_ID === "cinaauth-oidc-demo",
 	"Tracked production browser origins, Passkey RP ID, and OIDC demo profile must remain explicit and exact",
 );
@@ -3249,8 +3260,9 @@ check(
 check(
 	wrangler.vars?.CINAAUTH_SIWE_ENABLED === "true" &&
 		wrangler.vars?.CINAAUTH_SIWE_ALLOWED_CHAIN_IDS === "1" &&
-		wrangler.vars?.CINAAUTH_SIWE_RP_DOMAIN === "accounts.cinaseek.si" &&
-		wrangler.vars?.CINAAUTH_SIWE_RP_URI === "https://accounts.cinaseek.si" &&
+		wrangler.vars?.CINAAUTH_SIWE_RP_DOMAIN === "accounts.auth.cinaseek.si" &&
+		wrangler.vars?.CINAAUTH_SIWE_RP_URI ===
+			"https://accounts.auth.cinaseek.si" &&
 		wrangler.vars?.CINAAUTH_SIWE_ALLOW_LEGACY === "false" &&
 		wrangler.vars?.CINAAUTH_SIWE_AUTO_SIGNUP === "true",
 	"Tracked production SIWE config must enable the governed Stage Two rollout, bind Accounts as RP, allow only Ethereum mainnet, forbid legacy requests, and enable verified-wallet account creation",
@@ -3862,7 +3874,7 @@ check(
 	privacyErasureWrangler.name === "cinaauth-privacy-erasure" &&
 		privacyErasureWrangler.routes?.some(
 			(route) =>
-				route.pattern === "cinaauth-erasure.cinagroup.com" &&
+				route.pattern === "erasure.auth.cinaseek.si" &&
 				route.custom_domain === true,
 		) &&
 		privacyErasureWrangler.durable_objects?.bindings?.some(
@@ -4109,7 +4121,7 @@ checkIncludesAll(
 		"CINAAUTH_MIGRATION_TOKEN",
 		'test "${#CINAAUTH_MIGRATION_TOKEN}" -ge 32',
 		"CINAAUTH_ENTITLEMENT_CONFIG",
-		"https://cinaauth-delivery.cinagroup.com/cinaauth/delivery",
+		"https://delivery.auth.cinaseek.si/cinaauth/delivery",
 		"Provision Auth Worker mutable and configured optional secrets",
 		"run: pnpm run provision:secrets",
 		"https://auth.cinaseek.si/api/migrate",
@@ -4175,8 +4187,8 @@ checkIncludesAll(
 		"environment: production",
 		"working-directory: apps/account-portal",
 		"CINAAUTH_PLANNED_WORKER_CONFIG: ../../workers/auth-api/wrangler.json",
-		"CINAAUTH_ACCOUNT_BUILD_READINESS_URL: https://accounts.cinaseek.si/api/build-readiness",
-		"CINAAUTH_CAPABILITIES_URL: https://accounts.cinaseek.si/api/auth/capabilities",
+		"CINAAUTH_ACCOUNT_BUILD_READINESS_URL: https://accounts.auth.cinaseek.si/api/build-readiness",
+		"CINAAUTH_CAPABILITIES_URL: https://accounts.auth.cinaseek.si/api/auth/capabilities",
 		"CINAAUTH_EMAIL_AUTH_GATE: portal-compatible",
 		"REOWN_PROJECT_ID: ${{ secrets.REOWN_PROJECT_ID }}",
 		"NEXT_PUBLIC_REOWN_PROJECT_ID: ${{ secrets.REOWN_PROJECT_ID }}",
@@ -4327,8 +4339,8 @@ checkIncludesAll(
 		"workflow_call",
 		"environment: production",
 		"apps/account-portal",
-		"accounts.cinaseek.si",
-		"NEXT_PUBLIC_CINAAUTH_API_URL: https://accounts.cinaseek.si",
+		"accounts.auth.cinaseek.si",
+		"NEXT_PUBLIC_CINAAUTH_API_URL: https://accounts.auth.cinaseek.si",
 		"REOWN_PROJECT_ID: ${{ secrets.REOWN_PROJECT_ID }}",
 		"NEXT_PUBLIC_REOWN_PROJECT_ID: ${{ secrets.REOWN_PROJECT_ID }}",
 		"Configure wallet UI rollout from tracked Auth config",
@@ -4336,7 +4348,7 @@ checkIncludesAll(
 		"pnpm run test:oauth-build",
 		"pnpm run check:oauth-build",
 		"Verify live configurable authentication contract",
-		"CINAAUTH_CAPABILITIES_URL: https://accounts.cinaseek.si/api/auth/capabilities",
+		"CINAAUTH_CAPABILITIES_URL: https://accounts.auth.cinaseek.si/api/auth/capabilities",
 		"CINAAUTH_EMAIL_AUTH_GATE: runtime-configurable",
 		"lib/auth-runtime-config.test.ts",
 		"lib/auth-runtime-routes.test.ts",
@@ -4454,12 +4466,13 @@ check(
 checkIncludesAll(
 	accountWrangler,
 	[
+		'pattern = "accounts.auth.cinaseek.si"',
 		'pattern = "accounts.cinaseek.si"',
 		'pattern = "demo-auth.cinagroup.com"',
 		'binding = "AUTH_WORKER"',
 		'service = "cinaauth-api"',
 		'CINAAUTH_REQUIRE_AUTH_WORKER_BINDING = "true"',
-		'NEXT_PUBLIC_CINAAUTH_API_URL = "https://accounts.cinaseek.si"',
+		'NEXT_PUBLIC_CINAAUTH_API_URL = "https://accounts.auth.cinaseek.si"',
 	],
 	accountWranglerFile,
 	"account portal must keep Service Binding and the legacy redirect host",
@@ -4468,7 +4481,7 @@ checkIncludesAll(
 	accountMiddleware,
 	[
 		"demo-auth.cinagroup.com",
-		"accounts.cinaseek.si",
+		"accounts.auth.cinaseek.si",
 		"NextResponse.redirect(accountURL, 308)",
 		"buildAccountSignInPath",
 		"ACCOUNT_RETURN_PATH_HEADER",
@@ -4484,7 +4497,7 @@ checkIncludesAll(
 		"callbackURL: sanitizeAccountCallbackURL(callbackURL)",
 		'params.get("callbackURL") ?? params.get("callbackUrl")',
 		'value.startsWith("//")',
-		"https://accounts.cinaseek.si",
+		"https://accounts.auth.cinaseek.si",
 	],
 	accountSignInExperienceFile,
 	"account sign-in return targets must use the canonical callback key, retain the legacy device alias, and stay on the Accounts origin",
@@ -4546,17 +4559,18 @@ for (const [file, source] of [
 }
 checkIncludesAll(
 	legacyAdminPage,
-	["permanentRedirect", "https://admin.cinaseek.si"],
+	["permanentRedirect", "https://admin.auth.cinaseek.si"],
 	legacyAdminPageFile,
 	"the account portal must not retain a second admin console",
 );
 checkIncludesAll(
 	adminWrangler,
 	[
+		'"pattern": "admin.auth.cinaseek.si"',
 		'"pattern": "admin.cinaseek.si"',
 		'"binding": "AUTH_WORKER"',
 		'"service": "cinaauth-api"',
-		'"CINAUTH_AUTH_URL": "https://accounts.cinaseek.si"',
+		'"CINAUTH_AUTH_URL": "https://accounts.auth.cinaseek.si"',
 	],
 	adminWranglerFile,
 	"admin console must call the authoritative Auth Worker through Service Binding",
@@ -4640,7 +4654,7 @@ checkIncludesAll(
 		"workflow_call",
 		"environment: production",
 		"apps/admin-console",
-		"admin.cinaseek.si",
+		"admin.auth.cinaseek.si",
 		"pnpm run cf-typegen",
 		"pnpm run typecheck",
 		"pnpm run test",
@@ -4894,7 +4908,7 @@ check(
 check(
 	deliveryWrangler.routes?.some(
 		(route) =>
-			route.pattern === "cinaauth-delivery.cinagroup.com" &&
+			route.pattern === "delivery.auth.cinaseek.si" &&
 			route.custom_domain === true,
 	),
 	`${rel(deliveryWranglerFile)} must bind the delivery hostname as a Custom Domain`,
@@ -4972,9 +4986,8 @@ checkIncludesAll(
 	[
 		"CinaAuth Production",
 		"auth.cinaseek.si",
-		"accounts.cinaseek.si",
-		"demo-auth.cinagroup.com",
-		"admin.cinaseek.si",
+		"accounts.auth.cinaseek.si",
+		"admin.auth.cinaseek.si",
 		'widget.mode !== "managed"',
 		'widget.clearance_level !== "no_clearance"',
 		"CLOUDFLARE_API_TOKEN",
@@ -5164,7 +5177,7 @@ checkIncludesAll(
 		"CINAAUTH_DELIVERY_WEBHOOK_URL",
 		"CINAAUTH_ERASURE_WEBHOOK_URL",
 		"CANONICAL_ERASURE_WEBHOOK_URL",
-		"https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase",
+		"https://erasure.auth.cinaseek.si/cinaauth/privacy/erase",
 		"FIXED_SECRETS[name] ?? env[name]",
 		"CLOUDFLARE_TURNSTILE_SITE_KEY",
 		"CLOUDFLARE_TURNSTILE_SECRET_KEY",
@@ -5247,8 +5260,8 @@ checkIncludesAll(
 		"`CINAAUTH_SIWE_ENABLED=true` is the planned Stage Two activation configuration.",
 		"CINAAUTH_SIWE_ENABLED=false",
 		"CINAAUTH_SIWE_ALLOWED_CHAIN_IDS",
-		"CINAAUTH_SIWE_RP_DOMAIN=accounts.cinaseek.si",
-		"CINAAUTH_SIWE_RP_URI=https://accounts.cinaseek.si",
+		"CINAAUTH_SIWE_RP_DOMAIN=accounts.auth.cinaseek.si",
+		"CINAAUTH_SIWE_RP_URI=https://accounts.auth.cinaseek.si",
 		"CINAAUTH_SIWE_ALLOW_LEGACY=false",
 		"CINAAUTH_SIWE_AUTO_SIGNUP=true",
 		"Production enables account creation for an unknown",
@@ -5325,7 +5338,7 @@ checkIncludesAll(
 		"CINAAUTH_REQUIRE_ALL_PLUGIN_INPUTS=1",
 		"VERSION_METADATA",
 		"X-CinaAuth-Delivery-Signature",
-		"accounts.cinaseek.si/api/auth/get-session",
+		"accounts.auth.cinaseek.si/api/auth/get-session",
 	],
 	chineseDeploymentDocFile,
 	"Cloudflare deployment guide must document the same production gates",

@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      DELIVERY_ORIGIN: https://cinaauth-delivery.cinagroup.com
+      DELIVERY_ORIGIN: https://delivery.auth.cinaseek.si
       DELIVERY_SECRET: ${{ secrets.CINAAUTH_DELIVERY_WEBHOOK_SECRET }}
     steps:
       - name: Fail closed without the shared delivery secret

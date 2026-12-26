@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 			default: "CinaSeek Accounts",
 		},
 		description: homeMessages[locale].metadataDescription,
-		metadataBase: new URL("https://accounts.cinaseek.si"),
+		metadataBase: new URL("https://accounts.auth.cinaseek.si"),
 	});
 }
 

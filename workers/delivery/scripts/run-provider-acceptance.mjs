@@ -1,5 +1,5 @@
 const DEFAULT_DELIVERY_URL =
-	"https://cinaauth-delivery.cinagroup.com/cinaauth/delivery";
+	"https://delivery.auth.cinaseek.si/cinaauth/delivery";
 const textEncoder = new TextEncoder();
 
 const fail = (message) => {
@@ -102,14 +102,14 @@ const main = async () => {
 			kind: "magic-link",
 			payload: {
 				email,
-				url: "https://accounts.cinaseek.si/sign-in?acceptance=magic-link",
+				url: "https://accounts.auth.cinaseek.si/sign-in?acceptance=magic-link",
 			},
 		},
 		{
 			kind: "password-reset",
 			payload: {
 				email,
-				url: "https://accounts.cinaseek.si/reset-password?acceptance=true",
+				url: "https://accounts.auth.cinaseek.si/reset-password?acceptance=true",
 			},
 		},
 		{

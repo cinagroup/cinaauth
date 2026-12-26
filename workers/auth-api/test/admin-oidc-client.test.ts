@@ -13,7 +13,7 @@ import {
 const CLIENT_SECRET_PAYLOAD =
 	"cinaadmin-client-secret-with-at-least-32-characters";
 const CLIENT_SECRET = `${ADMIN_OIDC_CLIENT_SECRET_PREFIX}${CLIENT_SECRET_PAYLOAD}`;
-const ADMIN_ORIGIN = "https://admin.cinaseek.si";
+const ADMIN_ORIGIN = "https://admin.auth.cinaseek.si";
 
 describe("Admin OIDC client bootstrap", () => {
 	it("recognizes only authorize requests for the fixed Admin client", () => {

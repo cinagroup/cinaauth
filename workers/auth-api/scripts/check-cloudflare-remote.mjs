@@ -15,7 +15,7 @@ import {
 } from "./configure-turnstile.mjs";
 
 const API_BASE = "https://api.cloudflare.com/client/v4";
-const DELIVERY_READY_URL = "https://cinaauth-delivery.cinagroup.com/ready";
+const DELIVERY_READY_URL = "https://delivery.auth.cinaseek.si/ready";
 const MAX_ATTEMPTS = 3;
 const MAX_QUEUE_RETENTION_SECONDS = 86_400;
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);

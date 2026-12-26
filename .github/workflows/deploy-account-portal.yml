@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy accounts.cinaseek.si
+    name: Deploy accounts.auth.cinaseek.si
     runs-on: ubuntu-latest
     environment: production
     defaults:
@@ -153,7 +153,7 @@ jobs:
         run: pnpm run build:cf
         env:
           CINAAUTH_URL: https://auth.cinaseek.si
-          NEXT_PUBLIC_CINAAUTH_API_URL: https://accounts.cinaseek.si
+          NEXT_PUBLIC_CINAAUTH_API_URL: https://accounts.auth.cinaseek.si
           NEXT_PUBLIC_REOWN_PROJECT_ID: ${{ secrets.REOWN_PROJECT_ID }}
 
       - name: Wait for governed Auth readiness
@@ -194,7 +194,7 @@ jobs:
       - name: Verify live configurable authentication contract
         if: inputs.deployment_mode == 'central'
         env:
-          CINAAUTH_CAPABILITIES_URL: https://accounts.cinaseek.si/api/auth/capabilities
+          CINAAUTH_CAPABILITIES_URL: https://accounts.auth.cinaseek.si/api/auth/capabilities
           CINAAUTH_EMAIL_AUTH_GATE: runtime-configurable
           REOWN_PROJECT_ID: ${{ secrets.REOWN_PROJECT_ID }}
         run: pnpm run check:oauth-build
@@ -208,7 +208,7 @@ jobs:
             --retry 5 --retry-all-errors --retry-delay 5 \
             --dump-header "$headers_file" \
             --output "$capabilities_file" \
-            https://accounts.cinaseek.si/api/auth/capabilities
+            https://accounts.auth.cinaseek.si/api/auth/capabilities
           grep -Eiq '^cache-control:.*no-store' "$headers_file" || (echo "Auth capabilities must be no-store" && exit 1)
           # JavaScript template literals must reach Node.js unchanged.
           # shellcheck disable=SC2016
@@ -242,7 +242,7 @@ jobs:
             --dump-header "$headers_file" \
             --output "$readiness_file" \
             --write-out '%{http_code}' \
-            https://accounts.cinaseek.si/api/build-readiness)"
+            https://accounts.auth.cinaseek.si/api/build-readiness)"
           grep -Eiq '^cache-control:.*no-store' "$headers_file" || (echo "Account build readiness must be no-store" && exit 1)
           # JavaScript template literals must reach Node.js unchanged.
           # shellcheck disable=SC2016
@@ -282,8 +282,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          curl --user-agent "$CINAAUTH_DEPLOYMENT_USER_AGENT" --fail-with-body --show-error --silent --retry 10 --retry-all-errors --retry-delay 6 https://accounts.cinaseek.si/
-          curl --user-agent "$CINAAUTH_DEPLOYMENT_USER_AGENT" --fail-with-body --show-error --silent --retry 10 --retry-all-errors --retry-delay 6 https://accounts.cinaseek.si/api/auth/get-session
+          curl --user-agent "$CINAAUTH_DEPLOYMENT_USER_AGENT" --fail-with-body --show-error --silent --retry 10 --retry-all-errors --retry-delay 6 https://accounts.auth.cinaseek.si/
+          curl --user-agent "$CINAAUTH_DEPLOYMENT_USER_AGENT" --fail-with-body --show-error --silent --retry 10 --retry-all-errors --retry-delay 6 https://accounts.auth.cinaseek.si/api/auth/get-session
 
           domains_file="$RUNNER_TEMP/account-worker-domains.json"
           curl --user-agent "$CINAAUTH_DEPLOYMENT_USER_AGENT" --fail-with-body --show-error --silent \
@@ -325,7 +325,7 @@ jobs:
             'https://demo-auth.cinagroup.com/sign-in?callbackURL=%2Fdashboard' || true)"
           if [ "$legacy_status" = "308" ]; then
             legacy_location="$(awk 'BEGIN { IGNORECASE=1 } /^location:/ { sub(/\r$/, ""); sub(/^[^:]+:[[:space:]]*/, ""); print; exit }' "$legacy_headers")"
-            test "$legacy_location" = "https://accounts.cinaseek.si/sign-in?callbackURL=%2Fdashboard" || (echo "Legacy Account redirect target is invalid: $legacy_location" && exit 1)
+            test "$legacy_location" = "https://accounts.auth.cinaseek.si/sign-in?callbackURL=%2Fdashboard" || (echo "Legacy Account redirect target is invalid: $legacy_location" && exit 1)
           elif [ "$legacy_status" = "403" ] && (
             grep -Eiq '^cf-mitigated:[[:space:]]*challenge' "$legacy_headers" ||
             (grep -Eiq '^cf-ray:' "$legacy_headers" && grep -Eiq 'attention required|sorry, you have been blocked|cloudflare|ray id' "$legacy_body")

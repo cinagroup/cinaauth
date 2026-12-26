@@ -32,5 +32,5 @@ pnpm --dir apps/admin-console run build:cf
 pnpm --dir apps/admin-console run deploy
 
 echo "Auth API:       https://auth.cinaseek.si"
-echo "Account portal: https://accounts.cinaseek.si"
-echo "Admin console:  https://admin.cinaseek.si"
+echo "Account portal: https://accounts.auth.cinaseek.si"
+echo "Admin console:  https://admin.auth.cinaseek.si"

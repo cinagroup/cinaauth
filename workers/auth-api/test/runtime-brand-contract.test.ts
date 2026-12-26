@@ -12,7 +12,7 @@ describe("CinaSeek runtime brand contract", () => {
 		expect(plugin?.options).toMatchObject({
 			rpID: "cinaseek.si",
 			rpName: "CinaSeek",
-			origin: ["https://accounts.cinaseek.si"],
+			origin: ["https://accounts.auth.cinaseek.si"],
 		});
 	});
 

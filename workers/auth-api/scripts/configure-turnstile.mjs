@@ -8,9 +8,8 @@ const API_BASE_URL = "https://api.cloudflare.com/client/v4";
 export const DEFAULT_TURNSTILE_WIDGET_NAME = "CinaAuth Production";
 export const DEFAULT_TURNSTILE_DOMAINS = [
 	"auth.cinaseek.si",
-	"accounts.cinaseek.si",
-	"demo-auth.cinagroup.com",
-	"admin.cinaseek.si",
+	"accounts.auth.cinaseek.si",
+	"admin.auth.cinaseek.si",
 ];
 
 const fail = (message) => {

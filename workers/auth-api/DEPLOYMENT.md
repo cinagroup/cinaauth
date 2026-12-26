@@ -52,8 +52,8 @@ An audit-write failure is logged but never permits the rejected mutation.
 Never put a PostgreSQL URI, password, API token, or Worker secret in
 `wrangler.json`, a tracked file, or a CLI argument.
 
-The fixed `cinatoken-admin` OIDC client uses `https://cinatoken.com` as its
-resource and `https://cinatoken.com/api/auth/cinaauth/callback` as its only
+The fixed `cinatoken-admin` OIDC client uses `https://token.cinaseek.si` as its
+resource and `https://token.cinaseek.si/api/auth/cinaauth/callback` as its only
 redirect URI. `CINATOKEN_OIDC_CLIENT_SECRET` (with the `cina_cs_` prefix) and
 `CINATOKEN_OIDC_BRIDGE_SECRET` are preserved stateful secrets shared only with
 the cinatoken Admin Worker. Bootstrap or rotate them through Wrangler stdin;
@@ -66,40 +66,63 @@ the provider's per-client resource enforcement before sign-in can begin.
 
 ## Production domain migration
 
-The tracked production target is now `cinaseek.si`: Auth uses
-`https://auth.cinaseek.si`, Accounts uses `https://accounts.cinaseek.si`, Admin
-uses `https://admin.cinaseek.si`, and the acceptance client uses
-`https://oidc-demo.cinaseek.si`. Deploy and verify these exact origins; a
-redirect from an old `.ai` hostname is not an API or OAuth acceptance result.
-Changing the tracked configuration alone does not complete the production
-cutover. The isolated restore rehearsal and central deployment gates below
-still apply.
+Keep the production issuer and API at `https://auth.cinaseek.si` and the
+Passkey RP ID at `cinaseek.si`. Existing Passkeys for this RP ID remain usable.
+The WebAuthn origin, SIWE domain and SIWE URI follow Accounts. Keep the
+CinaToken application at `https://token.cinaseek.si`. Organization SSO, SAML
+ACS, SCIM and discovery URLs on the issuer stay unchanged.
 
-Before cutover, update Google/GitHub and Generic OAuth callback allowlists to
-the Accounts `.si` callbacks. Organization SSO uses the Auth origin instead:
-OIDC callbacks use `https://auth.cinaseek.si/api/auth/sso/callback/<providerId>`
-(or the configured shared SSO callback), and SAML ACS uses
-`https://auth.cinaseek.si/api/auth/sso/saml2/sp/acs/<providerId>`. Update the
-enterprise IdP metadata and SCIM client base URLs accordingly. Allow the new
-origins in Reown and Turnstile, and update relying parties to the new OIDC
-issuer. Review persisted Generic OAuth callback configuration through the
-authenticated configuration control plane. CinaToken keeps its own
-`https://cinatoken.com` callback and resource; its relying-party issuer
-configuration must follow the Auth origin change.
+| Service | Production hostname | Previous hostname |
+| --- | --- | --- |
+| Accounts | `accounts.auth.cinaseek.si` | `accounts.cinaseek.si` |
+| Admin | `admin.auth.cinaseek.si` | `admin.cinaseek.si` |
+| OIDC acceptance | `oidc-demo.auth.cinaseek.si` | `oidc-demo.cinaseek.si` |
+| Delivery | `delivery.auth.cinaseek.si` | `cinaauth-delivery.cinagroup.com` |
+| Privacy Erasure | `erasure.auth.cinaseek.si` | `cinaauth-erasure.cinagroup.com` |
 
-Users must sign in again on the new domain. The Passkey RP ID changes from
-`cinaseek.ai` to `cinaseek.si`, so existing `.ai` Passkeys cannot authenticate
-under the new RP ID. Keep another verified sign-in method available for
-re-enrollment. Restart in-flight OAuth, SIWE, and device browser transactions
-on the new origin. Email sender domains require separate provider verification;
-the web domain migration does not change configured mailboxes.
+Use an exact Worker Custom Domain for each hostname. Keep wildcard origins
+out of CORS, OAuth redirects and WebAuthn. Follow the normal restore rehearsal
+and central release gates. For the first cutover, use this order.
 
-Historical deployment and restore evidence retains the origins used when it
-was captured. Record new `.si` readiness and protocol results after deployment.
+1. Bind `accounts.auth.cinaseek.si` to the existing `cinaauth-demo` Worker
+   before starting the central workflow. Wait for HTTPS and verify that
+   `/api/build-readiness` and `/api/auth/capabilities` return the expected
+   JSON directly. The preflight reads both before it deploys any Worker.
+2. Register the new Accounts callbacks for Google, GitHub and Generic OAuth.
+   Check persisted provider overrides via the authenticated configuration
+   control plane. Update Google One Tap and Reown allowed origins. See
+   [provider URLs](../../docs/CINAAUTH_OAUTH_PRODUCTION.md). Keep the previous
+   provider configuration available for rollback.
+3. At cutover, reconcile the production Turnstile widget with
+   `pnpm --dir workers/auth-api run configure:turnstile`. The remote check
+   requires the exact tracked list. Coordinate this with the Accounts switch
+   because the previous Accounts domain will stop accepting challenges.
+4. Run the central release. Delivery and Privacy Erasure deploy before Auth.
+   Check both signed destinations directly and retain the service bindings.
+   Never replay signed webhook bodies through redirects. Auth deploys before
+   Accounts and Admin. The OIDC acceptance client deploys after Accounts so
+   its authorization check uses the new login page.
+5. Confirm discovery still returns `https://auth.cinaseek.si`. Exercise an
+   existing Passkey, social login, SIWE, the Admin callback and logout, and
+   the OIDC demo. Verify the Admin resource and both clients' registered
+   redirect URIs use the new hosts. Record fresh readiness evidence separately
+   from historical release and restore records.
+
+Host-only cookies stay on their original hosts. Users may need to sign in
+again and restart in-flight OAuth, SIWE or device flows. The old Accounts and
+Admin hosts redirect page reads with HTTP 307. The old demo client redirects
+only its root. The older `demo-auth.cinagroup.com` page redirect retains HTTP
+308. These aliases cannot initiate credentialed cross-origin requests to Auth.
+API calls, callbacks under `/api/`, and form submissions to the aliases receive
+HTTP 421. Keep these domains bound until bookmark traffic has subsided.
+
+For rollback, restore the previous Worker versions, exact domain bindings,
+signed destinations, Turnstile list and provider callbacks together. Verify
+the old login and client flows against the same issuer and RP ID.
 
 ## Unified sign-in and first-time account creation
 
-Accounts exposes one user-facing entry at `https://accounts.cinaseek.si/sign-in`.
+Accounts exposes one user-facing entry at `https://accounts.auth.cinaseek.si/sign-in`.
 There is no separate registration choice: an existing email signs in, while an
 unknown email creates a verified user only after the six-digit OTP passes its
 atomic single-use check. The production Email OTP plugin therefore keeps
@@ -139,9 +162,8 @@ profile, and production/staging mixtures fail closed. Every configured origin
 is an exact HTTPS origin without credentials, port, path, query, fragment,
 wildcard, or trailing slash. Missing required values and malformed optional
 values fail closed. Omitting an optional origin disables that trust
-relationship. The production Passkey RP ID is `cinaseek.si`; the domain
-migration requires re-enrollment of existing `.ai` credentials as described
-above.
+relationship. Production leaves the legacy Accounts trust setting unset.
+The production Passkey RP ID remains `cinaseek.si`.
 
 SIWE is a non-secret, fail-closed rollout in `wrangler.json`.
 `CINAAUTH_SIWE_ENABLED=true` is the planned Stage Two activation configuration.
@@ -158,8 +180,8 @@ An enabled configuration requires all of the following exact inputs:
   passes it to the public build as `NEXT_PUBLIC_REOWN_PROJECT_ID`);
 - `CINAAUTH_SIWE_ENABLED=true`;
 - a canonical comma-separated `CINAAUTH_SIWE_ALLOWED_CHAIN_IDS` allowlist;
-- `CINAAUTH_SIWE_RP_DOMAIN=accounts.cinaseek.si`;
-- `CINAAUTH_SIWE_RP_URI=https://accounts.cinaseek.si`;
+- `CINAAUTH_SIWE_RP_DOMAIN=accounts.auth.cinaseek.si`;
+- `CINAAUTH_SIWE_RP_URI=https://accounts.auth.cinaseek.si`;
 - `CINAAUTH_SIWE_ALLOW_LEGACY=false`;
 - `CINAAUTH_SIWE_AUTO_SIGNUP=true`.
 
@@ -225,7 +247,7 @@ restore procedure. The Stage Two change must remain switch-only; if unrelated
 migrations are present, stop and review their recovery plan separately.
 
 The Project ID is a public client identifier, not an authentication secret.
-Configure `https://accounts.cinaseek.si` as an allowed Reown origin. The
+Configure `https://accounts.auth.cinaseek.si` as an allowed Reown origin. The
 Accounts deployment gate refuses to build a production UI when the live Auth
 Worker advertises SIWE without a valid Project ID.
 
@@ -588,7 +610,7 @@ Only mutable deployment-owned values are supplied to
 
 The provisioner also writes `CINAAUTH_ERASURE_WEBHOOK_URL`, but never accepts
 that endpoint from the operator environment. It is pinned in repository code to
-`https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase`, preventing a
+`https://erasure.auth.cinaseek.si/cinaauth/privacy/erase`, preventing a
 deployment-time override from redirecting signed deletion requests to another
 HTTPS origin. Changing this endpoint requires a reviewed repository change.
 
@@ -714,7 +736,7 @@ provisioner pins `CINAAUTH_ERASURE_WEBHOOK_URL`; configure the active
 `CINAAUTH_ERASURE_WEBHOOK_SECRET_STORE_V2` binding. If either is unavailable,
 deletion fails closed while other authentication features remain available.
 The fixed production endpoint is
-`https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase`; its dedicated
+`https://erasure.auth.cinaseek.si/cinaauth/privacy/erase`; its dedicated
 deployment and downstream target contract are documented in
 [`workers/privacy-erasure/DEPLOYMENT.md`](../privacy-erasure/DEPLOYMENT.md).
 The HTTPS endpoint receives an HMAC
@@ -735,7 +757,7 @@ email-code attempt.
 
 Google/GitHub social OAuth and Generic OAuth must follow the production callback/origin
 matrix in [`docs/CINAAUTH_OAUTH_PRODUCTION.md`](../../docs/CINAAUTH_OAUTH_PRODUCTION.md).
-In particular, Generic OAuth callbacks stay on `accounts.cinaseek.si` so the
+In particular, Generic OAuth callbacks stay on `accounts.auth.cinaseek.si` so the
 same-origin state and session cookies survive the Service Binding hop. The
 account deployment runs `check:oauth-build` against the live capabilities
 endpoint and fails if One Tap is advertised without an enabled Google Provider
@@ -744,8 +766,8 @@ through the redirect-based social provider contract.
 Google Social OAuth is registered only when both `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET` are present. GitHub is registered only when both
 `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are present. Their callbacks are
-fixed to `https://accounts.cinaseek.si/api/auth/callback/google` and
-`https://accounts.cinaseek.si/api/auth/callback/github`, preserving the
+fixed to `https://accounts.auth.cinaseek.si/api/auth/callback/google` and
+`https://accounts.auth.cinaseek.si/api/auth/callback/github`, preserving the
 same-origin state Cookie across the Service Binding proxy.
 
 Stripe billing is atomic and fail-closed. Configure all of
@@ -789,7 +811,7 @@ pnpm --dir workers/auth-api run provision:secrets --deployment-target=production
 
 The script requires an HTTPS Delivery URL and always provisions the
 repository-reviewed Privacy Erasure endpoint
-`https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase`; an operator
+`https://erasure.auth.cinaseek.si/cinaauth/privacy/erase`; an operator
 environment variable cannot redirect deletion payloads. It performs no
 child-service readiness request and does not provision the shared V2 webhook or
 Admin OIDC values. Delivery requests remain signed with
@@ -856,7 +878,7 @@ store it in a tracked file or a long-lived CI secret. This acceptance verifies
 the account/session lifecycle and cleanup mechanism; it does not replace real
 password, OAuth, email, SMS, or privacy-erasure E2E acceptance.
 
-`cinaauth-delivery.cinagroup.com` is a Worker Custom Domain. Cloudflare owns the
+`delivery.auth.cinaseek.si` is a Worker Custom Domain. Cloudflare owns the
 DNS target and certificate lifecycle; do not replace it with a route-only
 hostname that has no proxied DNS record.
 

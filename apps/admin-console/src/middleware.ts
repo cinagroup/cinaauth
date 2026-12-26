@@ -1,3 +1,4 @@
+import { ADMIN_OIDC_ORIGIN } from "@cinaauth/auth-web-contract";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
@@ -31,6 +32,26 @@ const SESSION_COOKIE = "__Secure-cinaauth.session_token";
 
 export async function middleware(request: NextRequest) {
 	const { pathname } = request.nextUrl;
+	if (request.nextUrl.hostname === "admin.cinaseek.si") {
+		// OIDC state and the callback cookie belong to the original host.
+		if (
+			(request.method !== "GET" && request.method !== "HEAD") ||
+			pathname === "/api" ||
+			pathname.startsWith("/api/")
+		) {
+			return new NextResponse(null, {
+				status: 421,
+				headers: { "Cache-Control": "no-store" },
+			});
+		}
+		const destination = new URL(ADMIN_OIDC_ORIGIN);
+		destination.pathname = pathname;
+		destination.search = request.nextUrl.search;
+		return NextResponse.redirect(destination, {
+			status: 307,
+			headers: { "Cache-Control": "no-store" },
+		});
+	}
 	if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
 		return NextResponse.next();
 	}
@@ -45,7 +66,7 @@ export async function middleware(request: NextRequest) {
 			);
 		}
 		// Redirect to the local OIDC entry page. Credentials are collected only by
-		// accounts.cinaseek.si; the Admin Console remains a confidential client.
+		// accounts.auth.cinaseek.si; the Admin Console remains a confidential client.
 		const loginUrl = new URL("/login", request.url);
 		loginUrl.searchParams.set(
 			"callbackURL",

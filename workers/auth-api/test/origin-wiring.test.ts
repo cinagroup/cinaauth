@@ -37,12 +37,29 @@ describe("environment-specific origin wiring", () => {
 				{} as ExecutionContext,
 			);
 
-		const current = await preflight("https://accounts.cinaseek.si");
+		const current = await preflight("https://accounts.auth.cinaseek.si");
 		expect(current.headers.get("Access-Control-Allow-Origin")).toBe(
-			"https://accounts.cinaseek.si",
+			"https://accounts.auth.cinaseek.si",
 		);
-		const legacy = await preflight("https://accounts.cinaseek.ai");
-		expect(legacy.headers.get("Access-Control-Allow-Origin")).toBeNull();
+		for (const origin of [
+			"https://accounts.cinaseek.ai",
+			"https://demo-auth.cinagroup.com",
+			"https://accounts.cinaseek.si",
+			"https://admin.cinaseek.si",
+			"https://oidc-demo.cinaseek.si",
+			"https://other.auth.cinaseek.si",
+		]) {
+			const rejected = await preflight(origin);
+			expect(
+				rejected.headers.get("Access-Control-Allow-Origin"),
+				origin,
+			).toBeNull();
+		}
+		const plugins = createAuthPlugins(config.vars);
+		expect(plugins.find(({ id }) => id === "passkey")?.options).toMatchObject({
+			rpID: "cinaseek.si",
+			origin: ["https://accounts.auth.cinaseek.si"],
+		});
 	});
 
 	it("derives callbacks, Passkey, OAuth pages, and trusted clients from staging", () => {
@@ -119,7 +136,7 @@ describe("environment-specific origin wiring", () => {
 			),
 		).resolves.toBe("https://accounts-siwe-staging.cinaseek.si");
 		await expect(
-			preflight("https://accounts.cinaseek.si").then((response) =>
+			preflight("https://accounts.auth.cinaseek.si").then((response) =>
 				response.headers.get("Access-Control-Allow-Origin"),
 			),
 		).resolves.toBeNull();

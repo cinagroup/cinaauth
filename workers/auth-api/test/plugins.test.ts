@@ -57,7 +57,7 @@ describe("Agent Auth production policy", () => {
 			modes: ["delegated"],
 			approvalMethods: ["device_authorization"],
 			deviceAuthorizationPage:
-				"https://accounts.cinaseek.si/device/capabilities",
+				"https://accounts.auth.cinaseek.si/device/capabilities",
 			allowDynamicHostRegistration: true,
 			freshSessionWindow: 15 * 60,
 			maxAgentsPerUser: 10,
@@ -301,8 +301,8 @@ describe("OIDC signing and social provider configuration", () => {
 
 		expect(plugins.some((plugin) => plugin.id === "one-tap")).toBe(false);
 		expect(oauthProviderPlugin?.options).toMatchObject({
-			loginPage: "https://accounts.cinaseek.si/sign-in",
-			signup: { page: "https://accounts.cinaseek.si/sign-in" },
+			loginPage: "https://accounts.auth.cinaseek.si/sign-in",
+			signup: { page: "https://accounts.auth.cinaseek.si/sign-in" },
 		});
 	});
 
@@ -427,14 +427,16 @@ describe("OIDC signing and social provider configuration", () => {
 			google: {
 				clientId: "google-client-id",
 				clientSecret: "google-secret",
-				redirectURI: "https://accounts.cinaseek.si/api/auth/callback/google",
+				redirectURI:
+					"https://accounts.auth.cinaseek.si/api/auth/callback/google",
 				disableImplicitSignUp: false,
 				disableSignUp: false,
 			},
 			github: {
 				clientId: "github-client-id",
 				clientSecret: "github-secret",
-				redirectURI: "https://accounts.cinaseek.si/api/auth/callback/github",
+				redirectURI:
+					"https://accounts.auth.cinaseek.si/api/auth/callback/github",
 				disableImplicitSignUp: false,
 				disableSignUp: false,
 			},
@@ -497,8 +499,8 @@ describe("SIWE production gate", () => {
 	const enabledSiweEnv = makeOriginEnv({
 		CINAAUTH_SIWE_ENABLED: "true",
 		CINAAUTH_SIWE_ALLOWED_CHAIN_IDS: "1,11155111",
-		CINAAUTH_SIWE_RP_DOMAIN: "accounts.cinaseek.si",
-		CINAAUTH_SIWE_RP_URI: "https://accounts.cinaseek.si",
+		CINAAUTH_SIWE_RP_DOMAIN: "accounts.auth.cinaseek.si",
+		CINAAUTH_SIWE_RP_URI: "https://accounts.auth.cinaseek.si",
 		CINAAUTH_SIWE_ALLOW_LEGACY: "false",
 		CINAAUTH_SIWE_AUTO_SIGNUP: "true",
 	});
@@ -517,8 +519,8 @@ describe("SIWE production gate", () => {
 		);
 
 		expect(plugin?.options).toMatchObject({
-			domain: "accounts.cinaseek.si",
-			uri: "https://accounts.cinaseek.si",
+			domain: "accounts.auth.cinaseek.si",
+			uri: "https://accounts.auth.cinaseek.si",
 			enabled: true,
 			allowedChainIds: [1, 11155111],
 			legacyNonce: false,

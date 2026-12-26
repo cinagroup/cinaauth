@@ -74,7 +74,7 @@ describe("OIDC demo deployment profile", () => {
 		for (const override of [
 			{ issuer: OIDC_DEMO_ISSUER },
 			{ applicationOrigin: OIDC_DEMO_ORIGIN },
-			{ accountOrigin: "https://accounts.cinaseek.si" },
+			{ accountOrigin: "https://accounts.auth.cinaseek.si" },
 			{ clientId: OIDC_DEMO_CLIENT_ID },
 		]) {
 			expect(() =>

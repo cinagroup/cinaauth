@@ -10,7 +10,9 @@ import {
 describe("auth proxy contracts", () => {
 	it("preserves the request path while replacing only the authority", () => {
 		const request = createAuthProxyRequest(
-			new Request("https://accounts.cinaseek.si/api/auth/get-session?fresh=1"),
+			new Request(
+				"https://accounts.auth.cinaseek.si/api/auth/get-session?fresh=1",
+			),
 			"https://auth.cinaseek.si",
 		);
 		expect(request.url).toBe(
@@ -21,7 +23,7 @@ describe("auth proxy contracts", () => {
 
 	it("preserves request bodies while keeping upstream redirects visible", async () => {
 		const request = createAuthProxyRequest(
-			new Request("https://accounts.cinaseek.si/api/auth/sign-in/social", {
+			new Request("https://accounts.auth.cinaseek.si/api/auth/sign-in/social", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({ provider: "github" }),
@@ -52,14 +54,14 @@ describe("auth proxy contracts", () => {
 	it("matches proxy origins exactly", () => {
 		expect(
 			isAllowedProxyOrigin(
-				"https://admin.cinaseek.si",
-				"https://admin.cinaseek.si",
+				"https://admin.auth.cinaseek.si",
+				"https://admin.auth.cinaseek.si",
 			),
 		).toBe(true);
 		expect(
 			isAllowedProxyOrigin(
-				"https://admin.cinaseek.si.attacker.example",
-				"https://admin.cinaseek.si",
+				"https://admin.auth.cinaseek.si.attacker.example",
+				"https://admin.auth.cinaseek.si",
 			),
 		).toBe(false);
 	});

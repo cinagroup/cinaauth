@@ -9,12 +9,29 @@ import {
 export const runtime = "experimental-edge";
 
 export function middleware(request: NextRequest) {
-	if (request.nextUrl.hostname === "demo-auth.cinagroup.com") {
+	const { hostname, pathname } = request.nextUrl;
+	const legacyDemo = hostname === "demo-auth.cinagroup.com";
+	if (legacyDemo || hostname === "accounts.cinaseek.si") {
+		// Never replay a form body or an OAuth callback across origins.
+		if (
+			(request.method !== "GET" && request.method !== "HEAD") ||
+			pathname === "/api" ||
+			pathname.startsWith("/api/")
+		) {
+			return new NextResponse(null, {
+				status: 421,
+				headers: { "Cache-Control": "no-store" },
+			});
+		}
 		const accountURL = request.nextUrl.clone();
-		accountURL.hostname = "accounts.cinaseek.si";
+		accountURL.hostname = "accounts.auth.cinaseek.si";
 		accountURL.protocol = "https:";
 		accountURL.port = "";
-		return NextResponse.redirect(accountURL, 308);
+		if (legacyDemo) return NextResponse.redirect(accountURL, 308);
+		return NextResponse.redirect(accountURL, {
+			status: 307,
+			headers: { "Cache-Control": "no-store" },
+		});
 	}
 
 	const isDeviceAccountRoute =

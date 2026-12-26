@@ -1,5 +1,10 @@
 ﻿# CinaAuth Cloudflare 部署检查清单
 
+> 本页保留早期 D1 和 Pages 部署记录。当前生产环境请使用
+> [Cloudflare 部署指南](docs/CLOUDFLARE_DEPLOYMENT.md) 和
+> [域名切换清单](workers/auth-api/DEPLOYMENT.md#production-domain-migration)。
+> 请勿用下方旧域名或 DNS 示例配置生产环境。
+
 ## ✅ 已完成的配置
 
 ### 1. 品牌替换

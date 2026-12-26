@@ -11,14 +11,14 @@ import {
 
 const productionEnv = {
 	CINAAUTH_URL: "https://auth.cinaseek.si",
-	CINAAUTH_ACCOUNT_ORIGIN: "https://accounts.cinaseek.si",
-	CINAAUTH_ADMIN_ORIGIN: "https://admin.cinaseek.si",
-	CINAAUTH_CINATOKEN_ORIGIN: "https://cinatoken.com",
+	CINAAUTH_ACCOUNT_ORIGIN: "https://accounts.auth.cinaseek.si",
+	CINAAUTH_ADMIN_ORIGIN: "https://admin.auth.cinaseek.si",
+	CINAAUTH_CINATOKEN_ORIGIN: "https://token.cinaseek.si",
 	CINAAUTH_CINATOKEN_CLIENT_ID: "cinatoken-admin",
 	CINAAUTH_PASSKEY_RP_ID: "cinaseek.si",
 	CINAAUTH_LEGACY_ACCOUNT_ORIGIN: "https://demo-auth.cinagroup.com",
 	CINAAUTH_OIDC_DEMO_ENVIRONMENT: "production",
-	CINAAUTH_OIDC_DEMO_ORIGIN: "https://oidc-demo.cinaseek.si",
+	CINAAUTH_OIDC_DEMO_ORIGIN: "https://oidc-demo.auth.cinaseek.si",
 	CINAAUTH_OIDC_DEMO_CLIENT_ID: OIDC_DEMO_CLIENT_ID,
 };
 
@@ -28,32 +28,32 @@ describe("Auth Worker origin configuration", () => {
 			ok: true,
 			value: {
 				authOrigin: "https://auth.cinaseek.si",
-				accountOrigin: "https://accounts.cinaseek.si",
-				adminOrigin: "https://admin.cinaseek.si",
+				accountOrigin: "https://accounts.auth.cinaseek.si",
+				adminOrigin: "https://admin.auth.cinaseek.si",
 				passkeyRpId: "cinaseek.si",
 				legacyAccountOrigin: "https://demo-auth.cinagroup.com",
 				oidcDemoProfile: resolveOidcDemoProfile(
 					OIDC_DEMO_PRODUCTION_PROFILE_INPUT,
 				),
 				cinatokenProfile: {
-					applicationOrigin: "https://cinatoken.com",
+					applicationOrigin: "https://token.cinaseek.si",
 					clientId: "cinatoken-admin",
 				},
 				trustedOrigins: [
 					"https://auth.cinaseek.si",
-					"https://accounts.cinaseek.si",
-					"https://admin.cinaseek.si",
+					"https://accounts.auth.cinaseek.si",
+					"https://admin.auth.cinaseek.si",
 					"https://demo-auth.cinagroup.com",
-					"https://oidc-demo.cinaseek.si",
-					"https://cinatoken.com",
+					"https://oidc-demo.auth.cinaseek.si",
+					"https://token.cinaseek.si",
 				],
 				trustedHostnames: [
 					"auth.cinaseek.si",
-					"accounts.cinaseek.si",
-					"admin.cinaseek.si",
+					"accounts.auth.cinaseek.si",
+					"admin.auth.cinaseek.si",
 					"demo-auth.cinagroup.com",
-					"oidc-demo.cinaseek.si",
-					"cinatoken.com",
+					"oidc-demo.auth.cinaseek.si",
+					"token.cinaseek.si",
 				],
 			},
 		});
@@ -124,22 +124,25 @@ describe("Auth Worker origin configuration", () => {
 		],
 		[
 			"Accounts origin with an explicit port",
-			{ CINAAUTH_ACCOUNT_ORIGIN: "https://accounts.cinaseek.si:8443" },
+			{ CINAAUTH_ACCOUNT_ORIGIN: "https://accounts.auth.cinaseek.si:8443" },
 			"invalid_cinaauth_account_origin",
 		],
 		[
 			"Accounts origin with a query",
-			{ CINAAUTH_ACCOUNT_ORIGIN: "https://accounts.cinaseek.si?flow=sign-in" },
+			{
+				CINAAUTH_ACCOUNT_ORIGIN:
+					"https://accounts.auth.cinaseek.si?flow=sign-in",
+			},
 			"invalid_cinaauth_account_origin",
 		],
 		[
 			"Admin origin with a path",
-			{ CINAAUTH_ADMIN_ORIGIN: "https://admin.cinaseek.si/login" },
+			{ CINAAUTH_ADMIN_ORIGIN: "https://admin.auth.cinaseek.si/login" },
 			"invalid_cinaauth_admin_origin",
 		],
 		[
 			"Admin origin with a fragment",
-			{ CINAAUTH_ADMIN_ORIGIN: "https://admin.cinaseek.si#settings" },
+			{ CINAAUTH_ADMIN_ORIGIN: "https://admin.auth.cinaseek.si#settings" },
 			"invalid_cinaauth_admin_origin",
 		],
 		[
@@ -149,7 +152,7 @@ describe("Auth Worker origin configuration", () => {
 		],
 		[
 			"insecure optional OIDC demo origin",
-			{ CINAAUTH_OIDC_DEMO_ORIGIN: "http://oidc-demo.cinaseek.si" },
+			{ CINAAUTH_OIDC_DEMO_ORIGIN: "http://oidc-demo.auth.cinaseek.si" },
 			"invalid_cinaauth_oidc_demo_profile",
 		],
 	] as const)("rejects %s", (_name, override, issue) => {
@@ -175,7 +178,7 @@ describe("Auth Worker origin configuration", () => {
 		for (const override of [
 			{ CINAAUTH_CINATOKEN_CLIENT_ID: undefined },
 			{ CINAAUTH_CINATOKEN_CLIENT_ID: "untrusted-client" },
-			{ CINAAUTH_CINATOKEN_ORIGIN: "http://cinatoken.com" },
+			{ CINAAUTH_CINATOKEN_ORIGIN: "http://token.cinaseek.si" },
 		]) {
 			const result = parseAuthOriginConfig({ ...productionEnv, ...override });
 			expect(result).toMatchObject({ ok: false });
@@ -257,7 +260,7 @@ describe("Auth Worker origin configuration", () => {
 		const result = parseAuthOriginConfig({
 			...productionEnv,
 			CINAAUTH_SIWE_ENABLED: "true",
-			CINAAUTH_SIWE_RP_DOMAIN: "accounts.cinaseek.si",
+			CINAAUTH_SIWE_RP_DOMAIN: "accounts.auth.cinaseek.si",
 			CINAAUTH_SIWE_RP_URI: "https://other.cinaseek.si",
 		});
 
@@ -271,13 +274,16 @@ describe("Auth Worker origin configuration", () => {
 		if (!result.ok) throw new Error("Expected production origin configuration");
 
 		expect(
-			isExactTrustedOrigin("https://accounts.cinaseek.si", result.value),
+			isExactTrustedOrigin("https://accounts.auth.cinaseek.si", result.value),
 		).toBe(true);
 		expect(
-			isExactTrustedOrigin("https://accounts.cinaseek.si:8443", result.value),
+			isExactTrustedOrigin(
+				"https://accounts.auth.cinaseek.si:8443",
+				result.value,
+			),
 		).toBe(false);
 		expect(
-			isExactTrustedOrigin("http://accounts.cinaseek.si", result.value),
+			isExactTrustedOrigin("http://accounts.auth.cinaseek.si", result.value),
 		).toBe(false);
 	});
 });

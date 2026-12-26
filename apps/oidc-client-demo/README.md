@@ -1,6 +1,6 @@
 # CinaSeek OIDC Lab
 
-Production acceptance client for the CinaSeek OpenID Connect provider. It is a browser-based public client deployed independently at `https://oidc-demo.cinaseek.si`.
+The CinaSeek OpenID Connect acceptance client runs at `https://oidc-demo.auth.cinaseek.si`. The central release deploys this public browser client after the Account Portal passes its checks. A manual deployment remains available for client-only releases.
 
 ## Protocol profile
 
@@ -26,7 +26,7 @@ pnpm --dir apps/oidc-client-demo typecheck
 pnpm --dir apps/oidc-client-demo test
 pnpm --dir apps/oidc-client-demo build
 pnpm --dir apps/oidc-client-demo deploy
-CINAAUTH_OIDC_DEMO_TARGET_ORIGIN=https://oidc-demo.cinaseek.si pnpm --dir apps/oidc-client-demo check:production
+CINAAUTH_OIDC_DEMO_TARGET_ORIGIN=https://oidc-demo.auth.cinaseek.si pnpm --dir apps/oidc-client-demo check:production
 ```
 
 Deploy the Auth Worker before the SPA when the client contract or CORS allow-list changes.

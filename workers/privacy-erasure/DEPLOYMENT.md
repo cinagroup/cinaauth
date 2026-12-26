@@ -247,7 +247,7 @@ Auth must use its Service Binding and the same active Store V2 HMAC value. The
 fixed public erasure URL remains:
 
 ```text
-https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase
+https://erasure.auth.cinaseek.si/cinaauth/privacy/erase
 ```
 
 Target membership and endpoint identity are part of deletion policy. When

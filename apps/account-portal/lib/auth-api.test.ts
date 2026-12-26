@@ -23,7 +23,7 @@ describe("server auth API", () => {
 		expect(shouldSkipOAuthProxy("/api/auth/sign-in/social")).toBe(false);
 
 		const signIn = createAuthProxyRequest(
-			new Request("https://accounts.cinaseek.si/api/auth/sign-in/oauth2"),
+			new Request("https://accounts.auth.cinaseek.si/api/auth/sign-in/oauth2"),
 			DEFAULT_CINAAUTH_API_URL,
 		);
 		expect(signIn.url).toBe("https://auth.cinaseek.si/api/auth/sign-in/oauth2");
@@ -31,7 +31,7 @@ describe("server auth API", () => {
 
 		const callback = createAuthProxyRequest(
 			new Request(
-				"https://accounts.cinaseek.si/api/auth/oauth2/callback/enterprise-idp?code=code&state=state",
+				"https://accounts.auth.cinaseek.si/api/auth/oauth2/callback/enterprise-idp?code=code&state=state",
 			),
 			DEFAULT_CINAAUTH_API_URL,
 		);
@@ -44,10 +44,10 @@ describe("server auth API", () => {
 	it("keeps browser authentication on the relying-party origin", () => {
 		expect(
 			resolveAuthClientBaseURL(
-				"https://accounts.cinaseek.si",
+				"https://accounts.auth.cinaseek.si",
 				"https://auth.cinaseek.si",
 			),
-		).toBe("https://accounts.cinaseek.si");
+		).toBe("https://accounts.auth.cinaseek.si");
 		expect(resolveAuthClientBaseURL(undefined, "https://auth.internal")).toBe(
 			"https://auth.internal",
 		);
@@ -194,14 +194,14 @@ describe("server auth API", () => {
 
 	it("builds a same-contract proxy request for the Service Binding", async () => {
 		const incoming = new Request(
-			"https://accounts.cinaseek.si/api/auth/sign-in/email?callbackURL=%2Fdashboard",
+			"https://accounts.auth.cinaseek.si/api/auth/sign-in/email?callbackURL=%2Fdashboard",
 			{
 				method: "POST",
 				headers: {
 					cookie: "cinaauth.session_token=signed",
 					"content-type": "application/json",
-					host: "accounts.cinaseek.si",
-					origin: "https://accounts.cinaseek.si",
+					host: "accounts.auth.cinaseek.si",
+					origin: "https://accounts.auth.cinaseek.si",
 				},
 				body: JSON.stringify({ email: "user@cinaseek.ai" }),
 			},
@@ -215,7 +215,9 @@ describe("server auth API", () => {
 		expect(proxied.method).toBe("POST");
 		expect(proxied.headers.get("host")).toBeNull();
 		expect(proxied.headers.get("cookie")).toBe("cinaauth.session_token=signed");
-		expect(proxied.headers.get("origin")).toBe("https://accounts.cinaseek.si");
+		expect(proxied.headers.get("origin")).toBe(
+			"https://accounts.auth.cinaseek.si",
+		);
 		expect(await proxied.json()).toEqual({ email: "user@cinaseek.ai" });
 	});
 

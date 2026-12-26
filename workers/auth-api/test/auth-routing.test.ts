@@ -67,8 +67,8 @@ describe("Auth issuer routing", () => {
 					jwt: { issuer },
 				}),
 				oauthProvider({
-					loginPage: "https://accounts.cinaseek.si/sign-in",
-					consentPage: "https://accounts.cinaseek.si/oauth/consent",
+					loginPage: "https://accounts.auth.cinaseek.si/sign-in",
+					consentPage: "https://accounts.auth.cinaseek.si/oauth/consent",
 					silenceWarnings: {
 						oauthAuthServerConfig: true,
 						openidConfig: true,

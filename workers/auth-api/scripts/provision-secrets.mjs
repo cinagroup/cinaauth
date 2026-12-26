@@ -9,7 +9,7 @@ const REQUIRED_SECRETS = [
 ];
 
 export const CANONICAL_ERASURE_WEBHOOK_URL =
-	"https://cinaauth-erasure.cinagroup.com/cinaauth/privacy/erase";
+	"https://erasure.auth.cinaseek.si/cinaauth/privacy/erase";
 const FIXED_SECRETS = {
 	CINAAUTH_ERASURE_WEBHOOK_URL: CANONICAL_ERASURE_WEBHOOK_URL,
 };

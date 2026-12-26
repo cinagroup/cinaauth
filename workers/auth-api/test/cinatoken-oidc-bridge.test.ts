@@ -16,20 +16,20 @@ describe("cinatoken OIDC bridge policy", () => {
 	it("requires the cinatoken audience and authorized party", () => {
 		expect(
 			isCinatokenAccessToken(
-				{ aud: "https://cinatoken.com", azp: CINATOKEN_OIDC_CLIENT_ID },
-				"https://cinatoken.com",
+				{ aud: "https://token.cinaseek.si", azp: CINATOKEN_OIDC_CLIENT_ID },
+				"https://token.cinaseek.si",
 			),
 		).toBe(true);
 		expect(
 			isCinatokenAccessToken(
 				{ aud: "https://other.example", azp: CINATOKEN_OIDC_CLIENT_ID },
-				"https://cinatoken.com",
+				"https://token.cinaseek.si",
 			),
 		).toBe(false);
 		expect(
 			isCinatokenAccessToken(
-				{ aud: "https://cinatoken.com", azp: "other-client" },
-				"https://cinatoken.com",
+				{ aud: "https://token.cinaseek.si", azp: "other-client" },
+				"https://token.cinaseek.si",
 			),
 		).toBe(false);
 	});

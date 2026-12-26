@@ -247,7 +247,7 @@ flowchart LR
 
 ### 5.1 托管登录中心
 
-建议产品域名为 `accounts.cinaseek.si`，`auth.cinaseek.si` 保持纯 API/Issuer；如果继续复用现有域名，也应保持页面与 API 路由清晰分层。
+建议产品域名为 `accounts.auth.cinaseek.si`，`auth.cinaseek.si` 保持纯 API/Issuer；如果继续复用现有域名，也应保持页面与 API 路由清晰分层。
 
 ```text
 /sign-in                 登录方式选择
@@ -474,7 +474,7 @@ flowchart LR
 2. ✅ **修复认证桥与同源会话（2026-08-10 已完成）**：两个前端的服务端页面和 `/api/auth/*` 代理使用真实 `AUTH_WORKER` Service Binding；浏览器始终请求当前前端 origin，代理逐条保留多个 `Set-Cookie`，避免 Cookie 被写入 Auth 域或被合并；本地服务端开发才回退到公开 Auth Worker URL。账户与管理前端保持独立 Worker 和独立流水线。
 3. 🟡 **登录方式按配置展示（代码与回调边界已闭环，供应商凭据及 E2E 待补）**：Auth Worker 提供不泄密、版本化的 `/api/auth/capabilities`；账号中心通过共享契约只渲染已配置且运行时就绪的 OAuth、Email OTP、Magic Link 和 Phone OTP 入口，缺失或无效的能力响应一律失败关闭。Generic OAuth 配置现在失败关闭校验 provider ID、HTTPS discovery/endpoint 与精确账号中心回调，`/sign-in/oauth2` 和 `/oauth2/callback/*` 通过 Service Binding 时显式绕过不兼容的跨域 OAuth Proxy，保证 state/session Cookie 留在 `accounts.cinaseek.ai`。Google Client ID 已同时接入 Worker 与账号中心独立构建流水线。控制台配置、凭据写入和真实成功/失败回调仍须按 `docs/CINAAUTH_OAUTH_PRODUCTION.md` 验收后才能宣布可用。
 4. ✅ **统一管理角色（2026-08-09 已完成）**：管理页、客户端类型和动作可见性已统一为 `security_admin` / `super_admin` 权限矩阵；普通 `admin` 不再获得生产管理入口。
-5. 🟡 **投递验收（内部链路和失败关闭已闭环，供应商凭据待补）**：Auth Worker 通过 `CINAAUTH_DELIVERY_SERVICE` 调用 Delivery Worker，使用共享 Secret 获取邮件/短信逐通道 readiness；公开 capabilities 与账号中心入口随 readiness 动态关闭，所有会产生投递的 Auth 端点在生成凭据和入队前再次校验，不会出现“页面宣称可用但消息必然失败”的半开启状态。显式验收脚本覆盖 Email OTP、Magic Link、重置密码、手机 OTP、手机重置 OTP，并通过重复 Delivery ID 验证 KV 去重；`cinaauth-delivery.cinagroup.com` 已作为 Cloudflare Custom Domain 发布。2026-08-10 已通过 stdin 在 Auth 与 Delivery Worker 协同轮换共享 Webhook Secret；远端检查现在只剩 `RESEND_API_KEY`、`RESEND_EMAIL_FROM`、`TWILIO_ACCOUNT_SID`、`TWILIO_AUTH_TOKEN`、`TWILIO_FROM_NUMBER` 五项供应商输入。MFA OTP 共用 Email OTP 投递类型；补齐凭据后仍需用获批邮箱/手机号完成实际收件确认。
+5. 🟡 **投递验收（内部链路和失败关闭已闭环，供应商凭据待补）**：Auth Worker 通过 `CINAAUTH_DELIVERY_SERVICE` 调用 Delivery Worker，使用共享 Secret 获取邮件/短信逐通道 readiness；公开 capabilities 与账号中心入口随 readiness 动态关闭，所有会产生投递的 Auth 端点在生成凭据和入队前再次校验，不会出现“页面宣称可用但消息必然失败”的半开启状态。显式验收脚本覆盖 Email OTP、Magic Link、重置密码、手机 OTP、手机重置 OTP，并通过重复 Delivery ID 验证 KV 去重；`delivery.auth.cinaseek.si` 已作为 Cloudflare Custom Domain 发布。2026-08-10 已通过 stdin 在 Auth 与 Delivery Worker 协同轮换共享 Webhook Secret；远端检查现在只剩 `RESEND_API_KEY`、`RESEND_EMAIL_FROM`、`TWILIO_ACCOUNT_SID`、`TWILIO_AUTH_TOKEN`、`TWILIO_FROM_NUMBER` 五项供应商输入。MFA OTP 共用 Email OTP 投递类型；补齐凭据后仍需用获批邮箱/手机号完成实际收件确认。
 6. ✅ **开启 Turnstile（2026-08-10 已完成）**：客户端按能力发现动态加载显式 Turnstile 组件，挑战完成前禁止提交，并把一次性令牌放入 `x-captcha-response`；服务端对注册、密码登录、邮箱/手机 OTP 发送、Magic Link 和找回密码执行 Siteverify，校验 action 与 hostname，失败时关闭请求。生产 `CinaAuth Production` Managed 组件已创建，允许 `accounts.cinaseek.ai`、`admin.cinaseek.ai`、`auth.cinaseek.ai` 与迁移期旧域名，站点密钥和 Secret 已通过 Wrangler stdin 写入，线上能力端点确认 `captchaEnabled: true`。
 7. 🟡 **自动化就绪检查（平台资源已闭环，外部凭据待补）**：CI 使用永久迁移/就绪凭据安全调用 `/api/ready`；远程检查器在当前进程提供 token 时验证 live cutover、数据库、运行时配置、Turnstile 域名、Queue 保留期和 Auth -> Delivery Service Binding，并把 Google、Generic OAuth、Turnstile、Stripe 的远端 Secret 清单与线上 capabilities 交叉验证；可获得 Delivery 共享 Secret 时还要求授权 provider readiness 与公开登录能力逐项一致，防止“Secret 已写入但运行时因无效配置失败关闭”被误报为可用。没有迁移凭据时明确报告跳过授权 readiness。2026-08-10 已在实时 backlog 为零的保护条件下把 Delivery 主队列和 DLQ 从 4 天缩短为 24 小时；生产控制面复查均为 86400 秒、零积压。
 

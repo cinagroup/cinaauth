@@ -4,9 +4,9 @@ import { handleRequest } from "./worker";
 
 const productionProfile = {
 	environment: "production",
-	applicationOrigin: "https://oidc-demo.cinaseek.si",
+	applicationOrigin: "https://oidc-demo.auth.cinaseek.si",
 	issuer: "https://auth.cinaseek.si",
-	accountOrigin: "https://accounts.cinaseek.si",
+	accountOrigin: "https://accounts.auth.cinaseek.si",
 	clientId: "cinaauth-oidc-demo",
 } as const;
 
@@ -19,7 +19,45 @@ const stagingProfile = {
 } as const;
 
 describe("OIDC demo asset worker", () => {
+	/**
+	 * @see https://github.com/cinagroup/cinaauth/blob/main/workers/auth-api/DEPLOYMENT.md#production-domain-migration
+	 */
+	it("redirects only the old production landing page and drops stale parameters", async () => {
+		const legacy = "https://oidc-demo.cinaseek.si";
+		const get = (
+			path: string,
+			profile:
+				| typeof productionProfile
+				| typeof stagingProfile = productionProfile,
+			method = "GET",
+		) =>
+			handleRequest(
+				new Request(legacy + path, { method }),
+				async () => new Response("unused"),
+				profile,
+			);
+		const response = await get("/?state=old");
+		expect(response.status).toBe(307);
+		expect(response.headers.get("location")).toBe(
+			"https://oidc-demo.auth.cinaseek.si/",
+		);
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		for (const rejected of [
+			await get("/callback?code=old"),
+			await get("/config.json"),
+			await get("/", stagingProfile),
+			await get("/", productionProfile, "POST"),
+		]) {
+			expect(rejected.status).toBe(421);
+			expect(rejected.headers.has("location")).toBe(false);
+		}
+	});
+
 	it("keeps the production profile explicit in tracked Worker config", () => {
+		expect(wrangler.routes).toEqual([
+			{ pattern: "oidc-demo.auth.cinaseek.si", custom_domain: true },
+			{ pattern: "oidc-demo.cinaseek.si", custom_domain: true },
+		]);
 		expect(wrangler.vars).toEqual({
 			CINAAUTH_OIDC_DEMO_ENVIRONMENT: "production",
 			CINAAUTH_OIDC_DEMO_ORIGIN: productionProfile.applicationOrigin,
@@ -32,7 +70,7 @@ describe("OIDC demo asset worker", () => {
 
 	it("publishes non-secret runtime configuration", async () => {
 		const response = await handleRequest(
-			new Request("https://oidc-demo.cinaseek.si/config.json"),
+			new Request("https://oidc-demo.auth.cinaseek.si/config.json"),
 			async () => new Response("unused"),
 			productionProfile,
 		);
@@ -42,13 +80,13 @@ describe("OIDC demo asset worker", () => {
 		await expect(response.json()).resolves.toMatchObject({
 			issuer: "https://auth.cinaseek.si",
 			clientId: "cinaauth-oidc-demo",
-			redirectUri: "https://oidc-demo.cinaseek.si/callback",
+			redirectUri: "https://oidc-demo.auth.cinaseek.si/callback",
 		});
 	});
 
 	it("adds security headers to SPA assets", async () => {
 		const response = await handleRequest(
-			new Request("https://oidc-demo.cinaseek.si/dashboard"),
+			new Request("https://oidc-demo.auth.cinaseek.si/dashboard"),
 			async () =>
 				new Response("<!doctype html>", {
 					headers: { "Content-Type": "text/html" },
@@ -81,7 +119,7 @@ describe("OIDC demo asset worker", () => {
 			`form-action 'self' ${stagingProfile.issuer} ${stagingProfile.accountOrigin}`,
 		);
 		expect(csp).not.toContain("auth.cinaseek.si");
-		expect(csp).not.toContain("accounts.cinaseek.si");
+		expect(csp).not.toContain("accounts.auth.cinaseek.si");
 	});
 
 	it("fails closed before fetching assets when the profile is absent", async () => {

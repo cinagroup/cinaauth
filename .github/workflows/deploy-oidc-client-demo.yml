@@ -1,14 +1,7 @@
 name: Deploy OIDC Acceptance Client
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - apps/oidc-client-demo/**
-      - packages/auth-web-contract/**
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - .github/workflows/deploy-oidc-client-demo.yml
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -20,7 +13,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy oidc-demo.cinaseek.si
+    name: Deploy oidc-demo.auth.cinaseek.si
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -64,7 +57,7 @@ jobs:
 
       - name: Run production protocol acceptance
         env:
-          CINAAUTH_OIDC_DEMO_TARGET_ORIGIN: https://oidc-demo.cinaseek.si
+          CINAAUTH_OIDC_DEMO_TARGET_ORIGIN: https://oidc-demo.auth.cinaseek.si
         run: |
           for attempt in $(seq 1 40); do
             echo "Readiness check attempt $attempt"

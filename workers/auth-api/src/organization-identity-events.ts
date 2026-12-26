@@ -5,7 +5,7 @@ import type { CloudflareBindings } from "./env";
 export const CINATOKEN_IDENTITY_EVENTS_QUEUE_NAME =
 	"cinaauth-cinatoken-identity-events";
 const DEFAULT_CINATOKEN_IDENTITY_EVENTS_URL =
-	"https://cinatoken.com/api/integrations/cinaauth/organization-events";
+	"https://token.cinaseek.si/api/integrations/cinaauth/organization-events";
 export const ORGANIZATION_IDENTITY_OUTBOX_CRON = "* * * * *";
 const ORGANIZATION_IDENTITY_OUTBOX_RETENTION_DAYS = 30;
 

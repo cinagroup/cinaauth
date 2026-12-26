@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy admin.cinaseek.si
+    name: Deploy admin.auth.cinaseek.si
     runs-on: ubuntu-latest
     environment: production
     defaults:
@@ -108,4 +108,4 @@ jobs:
           command: deploy
 
       - name: Smoke test admin console
-        run: curl --user-agent "$CINAAUTH_DEPLOYMENT_USER_AGENT" --fail-with-body --show-error --silent --retry 10 --retry-all-errors --retry-delay 6 https://admin.cinaseek.si/login
+        run: curl --user-agent "$CINAAUTH_DEPLOYMENT_USER_AGENT" --fail-with-body --show-error --silent --retry 10 --retry-all-errors --retry-delay 6 https://admin.auth.cinaseek.si/login

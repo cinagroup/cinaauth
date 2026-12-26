@@ -408,7 +408,7 @@ describe("privacy configuration management HTTP contract", () => {
 		const staleTimestamp = Math.floor(Date.now() / 1000) - 86_400;
 		const stale = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/status",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/status",
 				{
 					method: "POST",
 					headers: await createManagementHeaders(
@@ -426,7 +426,7 @@ describe("privacy configuration management HTTP contract", () => {
 		expect(await stale.json()).toMatchObject({ code: "STALE_SIGNATURE" });
 		const unsigned = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/status",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/status",
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -444,7 +444,7 @@ describe("privacy configuration management HTTP contract", () => {
 		);
 		const response = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/status",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/status",
 				{
 					method: "POST",
 					headers: statusHeaders,
@@ -474,7 +474,7 @@ describe("privacy configuration management HTTP contract", () => {
 
 		const bodyTamper = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/status",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/status",
 				{
 					method: "POST",
 					headers: statusHeaders,
@@ -493,7 +493,7 @@ describe("privacy configuration management HTTP contract", () => {
 		nonceTamperHeaders.set("X-CinaAuth-Nonce", "status-request-0002");
 		const nonceTamper = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/status",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/status",
 				{
 					method: "POST",
 					headers: nonceTamperHeaders,
@@ -521,7 +521,7 @@ describe("privacy configuration management HTTP contract", () => {
 		);
 		const stageResponse = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/stage",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/stage",
 				{
 					method: "POST",
 					headers: stageHeaders,
@@ -549,7 +549,7 @@ describe("privacy configuration management HTTP contract", () => {
 
 		const replayedStage = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/stage",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/stage",
 				{
 					method: "POST",
 					headers: stageHeaders,
@@ -564,7 +564,7 @@ describe("privacy configuration management HTTP contract", () => {
 
 		const mismatchedNonce = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/stage",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/stage",
 				{
 					method: "POST",
 					headers: await createManagementHeaders(
@@ -590,7 +590,7 @@ describe("privacy configuration management HTTP contract", () => {
 		});
 		const rejectedActivate = await worker.fetch(
 			new Request(
-				"https://cinaauth-erasure.cinagroup.com/internal/config/erasure/activate",
+				"https://erasure.auth.cinaseek.si/internal/config/erasure/activate",
 				{
 					method: "POST",
 					headers: await createManagementHeaders(

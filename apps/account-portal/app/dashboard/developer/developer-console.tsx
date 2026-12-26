@@ -817,7 +817,7 @@ export function DeveloperConsole({
 									{messages.userVerification}
 								</span>
 								<code className="mt-1 block break-all rounded bg-muted p-2 text-xs">
-									https://accounts.cinaseek.si/device
+									https://accounts.auth.cinaseek.si/device
 								</code>
 							</div>
 						</div>
