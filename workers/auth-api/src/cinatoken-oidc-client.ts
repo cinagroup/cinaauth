@@ -65,7 +65,6 @@ export const ensureCinatokenOidcClient = async (
 		"client_secret_basic",
 		JSON.stringify(["authorization_code"]),
 		JSON.stringify(["code"]),
-		false,
 		"web",
 		true,
 		"cinatoken-gateway",
@@ -78,11 +77,11 @@ export const ensureCinatokenOidcClient = async (
 			"enableEndSession", "subjectType", "scopes", "userId", "referenceId",
 			"createdAt", "updatedAt", "name", "uri", "icon", "redirectUris",
 			"postLogoutRedirectUris", "tokenEndpointAuthMethod", "grantTypes",
-			"responseTypes", "public", "type", "requirePKCE", "softwareId",
+			"responseTypes", "applicationType", "requirePKCE", "softwareId",
 			"softwareVersion"
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-			$14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25
+			$14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24
 		)
 		ON CONFLICT ("clientId") DO UPDATE SET
 			"clientSecret" = EXCLUDED."clientSecret",
@@ -102,8 +101,7 @@ export const ensureCinatokenOidcClient = async (
 			"tokenEndpointAuthMethod" = EXCLUDED."tokenEndpointAuthMethod",
 			"grantTypes" = EXCLUDED."grantTypes",
 			"responseTypes" = EXCLUDED."responseTypes",
-			"public" = EXCLUDED."public",
-			"type" = EXCLUDED."type",
+			"applicationType" = EXCLUDED."applicationType",
 			"requirePKCE" = EXCLUDED."requirePKCE",
 			"softwareId" = EXCLUDED."softwareId",
 			"softwareVersion" = EXCLUDED."softwareVersion"`,
