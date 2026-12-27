@@ -1,6 +1,6 @@
 {
   "name": "@cinaauth/prisma-adapter",
-  "version": "1.7.28",
+  "version": "1.7.32",
   "description": "Prisma adapter for CinaAuth",
   "type": "module",
   "license": "MIT",

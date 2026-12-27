@@ -51,7 +51,10 @@ type ReplaceTopLevelField<
 > = Data extends object
 	? Field extends keyof Data
 		? Omit<Data, Field> & {
-				[K in Field]: KeepNullishFromOriginal<Data[K], Replaced>;
+				[K in keyof Pick<Data, Field>]: KeepNullishFromOriginal<
+					Data[K],
+					Replaced
+				>;
 			}
 		: Data
 	: Data;
@@ -71,7 +74,7 @@ type MergeCustomSessionField<
 	InferType,
 > = Field extends keyof R
 	? {
-			[K in Field]: KeepNullishFromOriginal<
+			[K in keyof Pick<R, Field>]: KeepNullishFromOriginal<
 				R[K],
 				NonNullable<R[K]> & InferType
 			>;

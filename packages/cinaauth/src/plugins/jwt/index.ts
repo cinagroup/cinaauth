@@ -6,12 +6,12 @@ import * as z from "zod";
 import { APIError, sessionMiddleware } from "../../api";
 import { mergeSchema } from "../../db/schema";
 import { PACKAGE_VERSION } from "../../version";
-import { getDefaultKeyAlg, getJwksAdapter } from "./adapter";
+import { getJwksAdapter, getKeyAlg } from "./adapter";
 import { createCookieCacheSigner } from "./cookie-cache";
 import { schema } from "./schema";
 import { getJwtToken, signJWT } from "./sign";
 import type { JwtOptions } from "./types";
-import { getJwkAlgorithm, getOrCreateCurrentJwkWithKeys } from "./utils";
+import { getOrCreateCurrentJwkWithKeys } from "./utils";
 import { verifyJWT as verifyJWTHelper } from "./verify";
 
 export { resolveSigningKey, signJWT } from "./sign";
@@ -224,18 +224,11 @@ export const jwt = <O extends JwtOptions>(options?: O) => {
 						return key.expiresAt.getTime() + gracePeriod > now;
 					});
 
-					const keyPairConfig = options?.jwks?.keyPairConfig;
-					const defaultCrv = keyPairConfig
-						? "crv" in keyPairConfig
-							? (keyPairConfig as { crv: string }).crv
-							: undefined
-						: undefined;
 					return ctx.json({
 						keys: keys.map((keySet) => {
 							return {
-								alg: getJwkAlgorithm(keySet) ?? getDefaultKeyAlg(options),
-								crv: keySet.crv ?? defaultCrv,
 								...JSON.parse(keySet.publicKey),
+								alg: getKeyAlg(keySet, options),
 								kid: keySet.id,
 							};
 						}),

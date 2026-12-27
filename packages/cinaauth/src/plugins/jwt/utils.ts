@@ -1,42 +1,11 @@
 import type { GenericEndpointContext } from "@cinaauth/core";
+import type { GenerateKeyPairOptions } from "jose";
 import { exportJWK, generateKeyPair } from "jose";
 import { symmetricEncrypt } from "../../crypto";
 import type { TimeString } from "../../utils/time";
 import { sec } from "../../utils/time";
-import { getJwksAdapter } from "./adapter";
-import type { JWSAlgorithms, Jwk, JwtOptions } from "./types";
-
-const JWS_ALGORITHMS = new Set<JWSAlgorithms>([
-	"EdDSA",
-	"ES256",
-	"ES512",
-	"PS256",
-	"RS256",
-]);
-
-const isJwsAlgorithm = (value: unknown): value is JWSAlgorithms =>
-	typeof value === "string" && JWS_ALGORITHMS.has(value as JWSAlgorithms);
-
-/** Resolves a stored key's signing algorithm, including legacy rows without alg. */
-export const getJwkAlgorithm = (key: Jwk): JWSAlgorithms | undefined => {
-	if (isJwsAlgorithm(key.alg)) return key.alg;
-	try {
-		const publicKey = JSON.parse(key.publicKey) as Record<string, unknown>;
-		if (isJwsAlgorithm(publicKey.alg)) return publicKey.alg;
-		if (publicKey.kty === "OKP" && publicKey.crv === "Ed25519") {
-			return "EdDSA";
-		}
-		if (publicKey.kty === "EC" && publicKey.crv === "P-256") {
-			return "ES256";
-		}
-		if (publicKey.kty === "EC" && publicKey.crv === "P-521") {
-			return "ES512";
-		}
-	} catch {
-		return undefined;
-	}
-	return undefined;
-};
+import { DEFAULT_JWK_ALG, getJwksAdapter, getKeyAlg } from "./adapter";
+import type { JWKOptions, Jwk, JwtOptions } from "./types";
 
 /**
  * Converts an expirationTime to ISO seconds expiration time (the format of JWT exp)
@@ -63,12 +32,13 @@ export function toExpJWT(
 export async function generateExportedKeyPair(
 	options?: JwtOptions | undefined,
 ) {
-	const { alg, ...cfg } = options?.jwks?.keyPairConfig ?? {
-		alg: "EdDSA",
-		crv: "Ed25519",
-	};
+	const keyPairConfig: JWKOptions & GenerateKeyPairOptions = options?.jwks
+		?.keyPairConfig ?? { alg: DEFAULT_JWK_ALG, crv: "Ed25519" };
+	const { alg, ...cfg } = keyPairConfig;
 	const { publicKey, privateKey } = await generateKeyPair(alg, {
 		...cfg,
+		// 128-bit security. 2048-bit keys give 112.
+		modulusLength: keyPairConfig.modulusLength ?? 3072,
 		extractable: true,
 	});
 
@@ -156,7 +126,7 @@ async function resolveCurrentJwk(
 	if (options?.jwks?.keyPairConfig) {
 		const incompatibleKeys = keys.filter(
 			(key) =>
-				!allowedAlgorithms.has(getJwkAlgorithm(key) ?? key.alg!) &&
+				!allowedAlgorithms.has(getKeyAlg(key, options)) &&
 				(!key.expiresAt || key.expiresAt > now),
 		);
 		const expiredKeysById = new Map(
@@ -178,7 +148,9 @@ async function resolveCurrentJwk(
 		resolvedKeys = keys.map((key) => expiredKeysById.get(key.id) ?? key);
 	}
 	let currentKey = resolvedKeys
-		.filter((candidate) => getJwkAlgorithm(candidate) === configuredAlgorithm)
+		.filter(
+			(candidate) => getKeyAlg(candidate, options) === configuredAlgorithm,
+		)
 		.slice()
 		.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
 	if (!currentKey || (currentKey.expiresAt && currentKey.expiresAt < now)) {

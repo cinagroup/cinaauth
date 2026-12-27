@@ -1,10 +1,10 @@
 {
   "name": "@cinaauth/kysely-adapter",
-  "version": "1.7.28",
+  "version": "1.7.32",
   "description": "Kysely adapter for CinaAuth",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://www.cinagroup.com/docs/adapters/kysely",
+  "homepage": "https://www.cinagroup.com/docs/adapters/other-relational-databases",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cinagroup/cinaauth.git",

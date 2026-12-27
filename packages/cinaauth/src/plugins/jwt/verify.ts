@@ -3,10 +3,8 @@ import type { GenericEndpointContext } from "@cinaauth/core";
 import { getCurrentAuthEndpointContext } from "@cinaauth/core/context";
 import type { JWTPayload } from "jose";
 import { importJWK, jwtVerify } from "jose";
-
-import { getDefaultKeyAlg, getJwksAdapter } from "./adapter";
+import { getJwksAdapter, getKeyAlg } from "./adapter";
 import type { JwtOptions } from "./types";
-import { getJwkAlgorithm } from "./utils";
 
 /**
  * Verify a JWT token using the JWKS public keys
@@ -48,7 +46,7 @@ export async function verifyJWT<T extends JWTPayload = JWTPayload>(
 		}
 
 		const publicKey = JSON.parse(key.publicKey);
-		const alg = getJwkAlgorithm(key) ?? getDefaultKeyAlg(options);
+		const alg = getKeyAlg(key, options);
 		const cryptoKey = await importJWK(publicKey, alg);
 
 		const baseURLOrigin =

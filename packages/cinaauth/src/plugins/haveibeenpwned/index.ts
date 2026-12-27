@@ -1,7 +1,7 @@
 import { createHash } from "@better-auth/utils/hash";
 import { betterFetch } from "@better-fetch/fetch";
 import type { CinaAuthPlugin } from "@cinaauth/core";
-import { getCurrentAuthEndpointContext } from "@cinaauth/core/context";
+import { tryGetCurrentAuthEndpointContext } from "@cinaauth/core/context";
 import { defineErrorCodes } from "@cinaauth/core/utils/error-codes";
 import { APIError } from "../../api";
 import { isAPIError } from "../../utils/is-api-error";
@@ -138,8 +138,8 @@ export const haveIBeenPwned = (options?: HaveIBeenPwnedOptions | undefined) => {
 						async hash(password) {
 							if (options?.enabled === false) return originalHash(password);
 
-							const c = getCurrentAuthEndpointContext();
-							if (!c.path || !paths.includes(c.path)) {
+							const c = tryGetCurrentAuthEndpointContext();
+							if (!c?.path || !paths.includes(c.path)) {
 								return originalHash(password);
 							}
 							await rejectCompromisedPassword(

@@ -2,7 +2,13 @@ import { DatabaseSync } from "node:sqlite";
 import type { CinaAuthOptions } from "@cinaauth/core";
 import { CinaAuthError } from "@cinaauth/core/error";
 import type { DatabaseConnection, Dialect, TableMetadata } from "kysely";
-import { PostgresAdapter, PostgresQueryCompiler } from "kysely";
+import {
+	DummyDriver,
+	MssqlAdapter,
+	MssqlQueryCompiler,
+	PostgresAdapter,
+	PostgresQueryCompiler,
+} from "kysely";
 import { describe, expect, it } from "vitest";
 import { organization } from "../plugins/organization";
 import { getMigrations, UnsafeMigrationError } from "./get-migration";
@@ -966,7 +972,39 @@ describe("get-migration: configured PostgreSQL schema", () => {
 });
 
 /**
- * @see https://github.com/cinagroup/cinaauth/issues/8111
+ * @see https://learn.microsoft.com/en-us/sql/t-sql/language-elements/comparison-operators-transact-sql
+ */
+it("creates mssql enum columns as varchar instead of text", async () => {
+	const dialect: Dialect = {
+		createAdapter: () => new MssqlAdapter(),
+		createDriver: () => new DummyDriver(),
+		createIntrospector: () => ({
+			async getSchemas() {
+				return [];
+			},
+			async getTables() {
+				return [];
+			},
+			async getMetadata() {
+				return { tables: [] };
+			},
+		}),
+		createQueryCompiler: () => new MssqlQueryCompiler(),
+	};
+	const { compileMigrations } = await getMigrations({
+		database: { dialect, type: "mssql" },
+		user: {
+			additionalFields: {
+				plan: { type: ["free", "pro"], required: false },
+			},
+		},
+	});
+
+	expect(await compileMigrations()).toContain('"plan" varchar(8000)');
+});
+
+/**
+ * @see https://github.com/better-auth/better-auth/issues/8111
  */
 describe("get-migration: foreign key model identity", () => {
 	it("references the user table when its name matches another model key", async () => {

@@ -1,6 +1,6 @@
 {
   "name": "@cinaauth/api-key",
-  "version": "1.7.28",
+  "version": "1.7.32",
   "description": "API Key plugin for CinaAuth.",
   "type": "module",
   "license": "MIT",

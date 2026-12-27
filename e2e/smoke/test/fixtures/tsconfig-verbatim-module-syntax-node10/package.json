@@ -7,7 +7,18 @@
     "typecheck:consumer": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
+    "@cinaauth/api-key": "workspace:*",
+    "@cinaauth/cimd": "workspace:*",
+    "@cinaauth/electron": "workspace:*",
     "@cinaauth/expo": "workspace:*",
-    "cinaauth": "workspace:*"
+    "@cinaauth/i18n": "workspace:*",
+    "@cinaauth/mcp": "workspace:*",
+    "@cinaauth/oauth-provider": "workspace:*",
+    "@cinaauth/passkey": "workspace:*",
+    "@cinaauth/scim": "workspace:*",
+    "@cinaauth/sso": "workspace:*",
+    "@cinaauth/stripe": "workspace:*",
+    "cinaauth": "workspace:*",
+    "stripe": "^23.0.0"
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@cinaauth/electron",
-  "version": "1.7.28",
+  "version": "1.7.32",
   "description": "CinaAuth integration for Electron applications.",
   "type": "module",
   "license": "MIT",
@@ -88,7 +88,7 @@
     "@cinaauth/core": "workspace:*",
     "@types/better-sqlite3": "^7.6.13",
     "cinaauth": "workspace:*",
-    "better-sqlite3": "^12.11.1",
+    "better-sqlite3": "^13.2.0",
     "electron": "^43.1.1",
     "tsdown": "catalog:"
   },

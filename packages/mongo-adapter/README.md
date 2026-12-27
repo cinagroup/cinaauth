@@ -10,7 +10,7 @@ npm install @cinaauth/mongo-adapter
 
 ## Documentation
 
-For full documentation, visit [cinagroup.com/docs/adapters/mongodb](https://www.cinagroup.com/docs/adapters/mongodb).
+For full documentation, visit [cinagroup.com/docs/adapters/mongo](https://www.cinagroup.com/docs/adapters/mongo).
 
 ## License
 

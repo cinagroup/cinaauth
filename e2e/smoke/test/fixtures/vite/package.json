@@ -9,6 +9,6 @@
     "cinaauth": "workspace:*"
   },
   "devDependencies": {
-    "vite": "^8.1.5"
+    "vite": "^8.3.8"
   }
 }

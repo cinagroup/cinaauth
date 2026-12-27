@@ -37,7 +37,7 @@ export function getWithHooks(
 			  }
 			| undefined,
 	) {
-		const context = tryGetCurrentAuthEndpointContext();
+		const context = tryGetCurrentAuthEndpointContext() ?? null;
 		let actualData = data;
 		for (const { source, hooks } of hooksEntries) {
 			const toRun = hooks[model]?.create?.before;
@@ -113,7 +113,7 @@ export function getWithHooks(
 			  }
 			| undefined,
 	) {
-		const context = tryGetCurrentAuthEndpointContext();
+		const context = tryGetCurrentAuthEndpointContext() ?? null;
 		let actualData = data;
 
 		for (const { source, hooks } of hooksEntries) {
@@ -202,7 +202,7 @@ export function getWithHooks(
 			  }
 			| undefined,
 	) {
-		const context = tryGetCurrentAuthEndpointContext();
+		const context = tryGetCurrentAuthEndpointContext() ?? null;
 		let actualData = data;
 
 		for (const { source, hooks } of hooksEntries) {
@@ -278,7 +278,7 @@ export function getWithHooks(
 			  }
 			| undefined,
 	) {
-		const context = tryGetCurrentAuthEndpointContext();
+		const context = tryGetCurrentAuthEndpointContext() ?? null;
 		const currentAdapter = await getCurrentAdapter(adapter);
 		const entities = await currentAdapter.findMany<T>({
 			model,
@@ -357,7 +357,7 @@ export function getWithHooks(
 			  }
 			| undefined,
 	) {
-		const context = tryGetCurrentAuthEndpointContext();
+		const context = tryGetCurrentAuthEndpointContext() ?? null;
 		const currentAdapter = await getCurrentAdapter(adapter);
 		const entitiesToDelete = await currentAdapter.findMany<T>({
 			model,
@@ -445,7 +445,7 @@ export function getWithHooks(
 		consumeFn: () => Promise<T | null>,
 		preSnapshot?: T | null,
 	): Promise<T | null> {
-		const context = tryGetCurrentAuthEndpointContext();
+		const context = tryGetCurrentAuthEndpointContext() ?? null;
 		const beforeHooks = hooksEntries.flatMap(({ source, hooks }) => {
 			const fn = hooks[model]?.delete?.before;
 			return fn ? [{ source, fn }] : [];

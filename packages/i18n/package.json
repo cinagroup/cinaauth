@@ -1,6 +1,6 @@
 {
   "name": "@cinaauth/i18n",
-  "version": "1.7.28",
+  "version": "1.7.32",
   "description": "i18n plugin for CinaAuth - translate error messages",
   "type": "module",
   "license": "MIT",
@@ -73,6 +73,7 @@
   },
   "peerDependencies": {
     "@cinaauth/core": "workspace:^",
-    "cinaauth": "workspace:^"
+    "cinaauth": "workspace:^",
+    "better-call": "catalog:peer"
   }
 }

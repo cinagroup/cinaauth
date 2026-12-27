@@ -1,3 +1,4 @@
+import type { CinaAuthPluginDBSchema } from "@cinaauth/core/db";
 import { CinaAuthError } from "@cinaauth/core/error";
 import { statusCodes } from "better-call";
 import type { CinaAuthPlugin, Status } from "cinaauth";
@@ -485,7 +486,9 @@ function createSCIMPlugin(options: SCIMOptions) {
 			],
 		},
 		schema: {
-			...(options.managedConnections ? managedSCIMSchema : {}),
+			...((options.managedConnections
+				? managedSCIMSchema
+				: {}) as CinaAuthPluginDBSchema),
 			scimConnectionBinding: {
 				fields: {
 					connectionId: {
@@ -969,4 +972,5 @@ export type {
 } from "./managed-connections";
 export { SCIM_MANAGED_CREATION_REQUEST_ID_CONFLICT } from "./managed-connections";
 export { SCIM_REQUIRES_NATIVE_TRANSACTIONS } from "./transaction";
+export type { SCIMDiscoveryAttribute } from "./user-schemas";
 export { acquireActiveSCIMUserLink };

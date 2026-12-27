@@ -1,4 +1,7 @@
-import type { ClientDiscovery } from "@cinaauth/oauth-provider";
+import type {
+	ClientDiscovery,
+	OAuthProviderExtension,
+} from "@cinaauth/oauth-provider";
 import { extendOAuthProvider } from "@cinaauth/oauth-provider";
 
 import type { CinaAuthPlugin } from "cinaauth";
@@ -56,13 +59,15 @@ export function createCimdClientDiscovery(
  * and {@link https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration#client-id-metadata-documents | the MCP authorization spec}.
  */
 export const cimd = (options: CimdOptions) => {
-	const discovery = createCimdClientDiscovery(options);
+	const extension = {
+		clientDiscovery: createCimdClientDiscovery(options),
+	} satisfies OAuthProviderExtension;
 
 	return {
 		id: "cimd",
 		version: PACKAGE_VERSION,
 		init(ctx) {
-			extendOAuthProvider(ctx, { clientDiscovery: discovery });
+			extendOAuthProvider(ctx, extension);
 		},
 	} satisfies CinaAuthPlugin;
 };

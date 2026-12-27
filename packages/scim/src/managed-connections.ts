@@ -1,5 +1,6 @@
 import { createHMAC } from "@better-auth/utils/hmac";
 import { getCurrentAdapter } from "@cinaauth/core/context";
+import type { CinaAuthPluginDBSchema } from "@cinaauth/core/db";
 import { isAPIError } from "@cinaauth/core/utils/is-api-error";
 
 import type { DBAdapter, DBTransactionAdapter } from "cinaauth";
@@ -1300,4 +1301,4 @@ export const managedSCIMSchema = {
 			createdAt: { type: "date", required: true },
 		},
 	},
-} as const;
+} satisfies CinaAuthPluginDBSchema;

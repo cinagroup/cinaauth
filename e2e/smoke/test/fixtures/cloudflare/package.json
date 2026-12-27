@@ -8,7 +8,7 @@
     "@cinaauth/scim": "workspace:*",
     "@cinaauth/sso": "workspace:*",
     "cinaauth": "workspace:*",
-    "hono": "^4.13.19"
+    "hono": "^5.0.3"
   },
   "devDependencies": {
     "kysely-029": "npm:kysely@0.29.6",

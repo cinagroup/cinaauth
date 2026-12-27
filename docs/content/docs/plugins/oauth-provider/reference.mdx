@@ -239,6 +239,10 @@ Refresh token lifetime in seconds. Defaults to `2592000`. Each refresh starts a 
 
 Authorization code lifetime in seconds. Defaults to `600`.
 
+`signedQueryExpiresIn` <span className="opacity-70">`number`</span>
+
+Lifetime in seconds of the [signed query](/docs/plugins/oauth-provider/sign-in-flow#how-the-redirect-works) sent to your login and consent pages. Defaults to `codeExpiresIn`.
+
 `scopeExpirations` <span className="opacity-70">`Record<scope, number | string | Date>`</span>
 
 Shorter access token lifetimes per scope. The earliest expiry wins.
@@ -420,23 +424,27 @@ Companion plugins call `extendOAuthProvider()` from their `init()` hook to add t
 
 ```ts title="custom-oauth-extension.ts"
 import type { CinaAuthPlugin } from "cinaauth";
+import type { OAuthProviderExtension } from "@cinaauth/oauth-provider";
 import { extendOAuthProvider } from "@cinaauth/oauth-provider";
 
-export const customOAuthExtension = () =>
-  ({
+export const customOAuthExtension = () => {
+  const extension = {
+    grants: {
+      "urn:example:params:oauth:grant-type:custom": async ({ provider }) => {
+        const { client } = await provider.authenticateClient();
+        return provider.issueTokens({ client, scopes: ["openid"] });
+      },
+    },
+    metadata: () => ({ custom_grant_supported: true }),
+  } satisfies OAuthProviderExtension;
+
+  return {
     id: "custom-oauth-extension",
     init(ctx) {
-      extendOAuthProvider(ctx, {
-        grants: {
-          "urn:example:params:oauth:grant-type:custom": async ({ provider }) => {
-            const { client } = await provider.authenticateClient();
-            return provider.issueTokens({ client, scopes: ["openid"] });
-          },
-        },
-        metadata: () => ({ custom_grant_supported: true }),
-      });
+      extendOAuthProvider(ctx, extension);
     },
-  }) satisfies CinaAuthPlugin;
+  } satisfies CinaAuthPlugin;
+};
 ```
 
 * `grants` and `clientAuthentication` must not overlap across extensions. A duplicate grant type, auth method, or assertion type fails at startup. Both are advertised in discovery.

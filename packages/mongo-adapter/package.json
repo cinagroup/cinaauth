@@ -1,10 +1,10 @@
 {
   "name": "@cinaauth/mongo-adapter",
-  "version": "1.7.28",
+  "version": "1.7.32",
   "description": "Mongo adapter for CinaAuth",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://www.cinagroup.com/docs/adapters/mongodb",
+  "homepage": "https://www.cinagroup.com/docs/adapters/mongo",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cinagroup/cinaauth.git",
@@ -56,7 +56,7 @@
   "devDependencies": {
     "@cinaauth/core": "workspace:*",
     "@better-auth/utils": "catalog:",
-    "mongodb": "^7.1.0",
+    "mongodb": "^7.9.0",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   }

@@ -1,6 +1,6 @@
 {
   "name": "@cinaauth/test-utils",
-  "version": "1.7.28",
+  "version": "1.7.32",
   "description": "Testing utilities for CinaAuth adapter development",
   "type": "module",
   "license": "MIT",

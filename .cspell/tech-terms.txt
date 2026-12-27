@@ -116,3 +116,5 @@ upserted
 upserts
 workerd
 xact
+trixie
+ltrimstr

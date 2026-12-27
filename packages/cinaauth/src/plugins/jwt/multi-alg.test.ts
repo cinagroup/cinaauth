@@ -1,9 +1,10 @@
 import type { AuthContext, GenericEndpointContext } from "@cinaauth/core";
 import type { JWTPayload } from "jose";
+import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
 import { describe, expect, it, vi } from "vitest";
 import { getTestInstance } from "../../test-utils/test-instance";
 import { jwt } from ".";
-import { getJwksAdapter } from "./adapter";
+import { getJwksAdapter, getKeyAlg } from "./adapter";
 import { signJWT } from "./sign";
 import type { JWSAlgorithms, Jwk } from "./types";
 import { generateExportedKeyPair } from "./utils";
@@ -35,7 +36,12 @@ async function provisionKey(
 		jwks: { keyPairConfig: { alg: opts.alg } as never },
 	});
 	const data: Omit<Jwk, "id"> = {
-		publicKey: JSON.stringify(publicWebKey),
+		// Pre-1.7 keys have no algorithm in the column or in the exported JWK.
+		publicKey: JSON.stringify(
+			opts.persistAlg === false
+				? { ...publicWebKey, alg: undefined }
+				: publicWebKey,
+		),
 		privateKey: JSON.stringify(privateWebKey),
 		createdAt: opts.createdAt ?? new Date(),
 	};
@@ -429,7 +435,232 @@ describe("pinned-kid + signingAlgorithm against legacy null-alg rows", () => {
 				signingKeyId: legacy.id,
 				signingAlgorithm: "ES256",
 			}),
-		).rejects.toThrow(/inherits keyPairConfig\.alg/);
+		).rejects.toThrow(
+			'has alg "EdDSA" but signingAlgorithm was set to "ES256"',
+		);
+	});
+});
+
+/**
+ * @see https://www.rfc-editor.org/rfc/rfc8725#section-3.1
+ */
+describe("pre-1.7 keys keep their own algorithm", () => {
+	/** @see https://www.rfc-editor.org/rfc/rfc7517#section-4.4 */
+	it("reads the algorithm embedded by CinaAuth when the row has no alg column", () => {
+		const key: Jwk = {
+			id: "legacy",
+			createdAt: new Date(),
+			publicKey: JSON.stringify({ kty: "RSA", alg: "RS256" }),
+			privateKey: "",
+		};
+		const options = { jwks: { keyPairConfig: { alg: "PS256" } } } as const;
+		expect(getKeyAlg(key, options)).toBe("RS256");
+		expect(
+			getKeyAlg({ ...key, publicKey: JSON.stringify({ kty: "RSA" }) }, options),
+		).toBe("PS256");
+	});
+
+	it.for([
+		{ legacyAlg: "EdDSA", configAlg: "ES256" },
+		{ legacyAlg: "ES256", configAlg: "EdDSA" },
+	] as const)(
+		"keeps a $legacyAlg key on its algorithm after keyPairConfig.alg changes to $configAlg",
+		async ({ legacyAlg, configAlg }) => {
+			const { auth } = await getTestInstance({
+				plugins: [
+					jwt({
+						jwks: {
+							disablePrivateKeyEncryption: true,
+							keyPairConfig: { alg: configAlg },
+						},
+					}),
+				],
+				logger: { level: "error" },
+			});
+			const ctx = asShim(await auth.$context);
+			const legacy = await provisionKey(ctx, {
+				alg: legacyAlg,
+				persistAlg: false,
+			});
+			const oldToken = await signJWT(makeSignCtx(ctx), {
+				options: {
+					jwks: {
+						disablePrivateKeyEncryption: true,
+						keyPairConfig: { alg: legacyAlg },
+					},
+				},
+				payload: { sub: "old" },
+			});
+
+			await expect(
+				auth.api.verifyJWT({ body: { token: oldToken } }),
+			).resolves.toMatchObject({ payload: { sub: "old" } });
+			const jwks = await auth.api.getJwks();
+			expect(jwks.keys.find((k) => k.kid === legacy.id)?.alg).toBe(legacyAlg);
+			const { token } = await auth.api.signJWT({
+				body: { payload: { sub: "new" } },
+			});
+			// CinaAuth rotates new signatures immediately and keeps the old key
+			// available for verification throughout the configured grace period.
+			const header = decodeProtectedHeader(token);
+			expect(header.alg).toBe(configAlg);
+			expect(header.kid).not.toBe(legacy.id);
+			expect(jwks.keys).toContainEqual(
+				expect.objectContaining({ kid: header.kid, alg: configAlg }),
+			);
+			await expect(
+				jwtVerify(token, createLocalJWKSet(jwks)),
+			).resolves.toMatchObject({ payload: { sub: "new" } });
+			await expect(
+				auth.api.verifyJWT({ body: { token } }),
+			).resolves.toMatchObject({ payload: { sub: "new" } });
+		},
+	);
+
+	it("keeps a pre-1.7 RSA key on keyPairConfig.alg", async () => {
+		const { auth } = await getTestInstance({
+			plugins: [
+				jwt({
+					jwks: {
+						disablePrivateKeyEncryption: true,
+						keyPairConfig: { alg: "PS256" },
+					},
+				}),
+			],
+			logger: { level: "error" },
+		});
+		const ctx = asShim(await auth.$context);
+		const legacy = await provisionKey(ctx, {
+			alg: "RS256",
+			persistAlg: false,
+		});
+
+		const { token } = await auth.api.signJWT({
+			body: { payload: { sub: "u1" } },
+		});
+		expect(decodeProtectedHeader(token)).toMatchObject({
+			alg: "PS256",
+			kid: legacy.id,
+		});
+		await expect(
+			auth.api.verifyJWT({ body: { token } }),
+		).resolves.toMatchObject({ payload: { sub: "u1" } });
+		const jwks = await auth.api.getJwks();
+		expect(jwks.keys).toMatchObject([{ kid: legacy.id, alg: "PS256" }]);
+	});
+
+	it.for(["EdDSA", "ES256", "ES512"] as const)(
+		"keeps a pre-1.7 RSA key on RS256 after keyPairConfig.alg changes to %s",
+		async (configAlg) => {
+			const { auth } = await getTestInstance({
+				plugins: [
+					jwt({
+						jwks: {
+							disablePrivateKeyEncryption: true,
+							keyPairConfig: { alg: configAlg },
+						},
+					}),
+				],
+				logger: { level: "error" },
+			});
+			const ctx = asShim(await auth.$context);
+			const legacy = await provisionKey(ctx, {
+				alg: "RS256",
+				persistAlg: false,
+			});
+			const oldToken = await signJWT(makeSignCtx(ctx), {
+				options: {
+					jwks: {
+						disablePrivateKeyEncryption: true,
+						keyPairConfig: { alg: "RS256" },
+					},
+				},
+				payload: { sub: "old" },
+			});
+
+			const jwks = await auth.api.getJwks();
+			expect(jwks.keys).toHaveLength(2);
+			expect(jwks.keys).toContainEqual(
+				expect.objectContaining({ kid: legacy.id, kty: "RSA", alg: "RS256" }),
+			);
+			await expect(
+				jwtVerify(oldToken, createLocalJWKSet(jwks)),
+			).resolves.toMatchObject({ payload: { sub: "old" } });
+			await expect(
+				auth.api.verifyJWT({ body: { token: oldToken } }),
+			).resolves.toMatchObject({ payload: { sub: "old" } });
+			const { token } = await auth.api.signJWT({
+				body: { payload: { sub: "new" } },
+			});
+			// CinaAuth rotates new signatures immediately and keeps the old key
+			// available for verification throughout the configured grace period.
+			const header = decodeProtectedHeader(token);
+			expect(header.alg).toBe(configAlg);
+			expect(header.kid).not.toBe(legacy.id);
+			expect(jwks.keys).toContainEqual(
+				expect.objectContaining({ kid: header.kid, alg: configAlg }),
+			);
+			await expect(
+				jwtVerify(token, createLocalJWKSet(jwks)),
+			).resolves.toMatchObject({ payload: { sub: "new" } });
+		},
+	);
+
+	it("moves signing to EdDSA once the pre-1.7 RSA key expires", async () => {
+		const gracePeriod = 60 * 60;
+		const { auth } = await getTestInstance({
+			plugins: [
+				jwt({
+					jwks: {
+						disablePrivateKeyEncryption: true,
+						keyPairConfig: { alg: "EdDSA" },
+						gracePeriod,
+					},
+				}),
+			],
+			logger: { level: "error" },
+		});
+		const ctx = asShim(await auth.$context);
+		const legacy = await provisionKey(ctx, {
+			alg: "RS256",
+			persistAlg: false,
+		});
+		const oldToken = await signJWT(makeSignCtx(ctx), {
+			options: {
+				jwks: {
+					disablePrivateKeyEncryption: true,
+					keyPairConfig: { alg: "RS256" },
+				},
+			},
+			payload: { sub: "old" },
+		});
+		const expireLegacyKey = (secondsAgo: number) =>
+			ctx.adapter.update({
+				model: "jwks",
+				where: [{ field: "id", value: legacy.id }],
+				update: { expiresAt: new Date(Date.now() - secondsAgo * 1000) },
+			});
+
+		await expireLegacyKey(1);
+		const { token } = await auth.api.signJWT({
+			body: { payload: { sub: "new" } },
+		});
+		const header = decodeProtectedHeader(token);
+		expect(header.alg).toBe("EdDSA");
+		expect(header.kid).not.toBe(legacy.id);
+		await expect(
+			auth.api.verifyJWT({ body: { token: oldToken } }),
+		).resolves.toMatchObject({ payload: { sub: "old" } });
+		await expect(auth.api.getJwks()).resolves.toMatchObject({
+			keys: expect.arrayContaining([
+				expect.objectContaining({ kid: legacy.id, alg: "RS256" }),
+				expect.objectContaining({ kid: header.kid, alg: "EdDSA" }),
+			]),
+		});
+
+		await expireLegacyKey(gracePeriod + 1);
+		const { keys } = await auth.api.getJwks();
+		expect(keys.map((key) => key.kid)).toEqual([header.kid]);
 	});
 });
 
