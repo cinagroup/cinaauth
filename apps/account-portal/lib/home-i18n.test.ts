@@ -16,7 +16,7 @@ describe("CinaSeek Accounts homepage localization", () => {
 	it("negotiates supported browser languages and rejects unknown values", () => {
 		expect(resolveLocale({ acceptLanguage: "en-US,en;q=0.9" })).toBe("en");
 		expect(resolveLocale({ acceptLanguage: "zh-TW,zh;q=0.9,en;q=0.8" })).toBe(
-			"zh-CN",
+			"zh-TW",
 		);
 		expect(
 			resolveLocale({ acceptLanguage: "fr;q=1,en;q=0.4,zh-CN;q=0.9" }),

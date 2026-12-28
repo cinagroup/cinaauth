@@ -45,12 +45,29 @@ export function middleware(request: NextRequest) {
 		return NextResponse.redirect(signInURL);
 	}
 
-	if (isDeviceAccountRoute) {
-		const requestHeaders = new Headers(request.headers);
-		requestHeaders.set(ACCOUNT_RETURN_PATH_HEADER, returnPath);
-		return NextResponse.next({ request: { headers: requestHeaders } });
+	const uiLocales = request.nextUrl.searchParams.get("ui_locales");
+	if (
+		!isDeviceAccountRoute &&
+		!uiLocales &&
+		!request.headers.has("x-accounts-ui-locales")
+	) {
+		return NextResponse.next();
 	}
-	return NextResponse.next();
+	const requestHeaders = new Headers(request.headers);
+	requestHeaders.delete("x-accounts-ui-locales");
+	if (
+		uiLocales &&
+		/^[a-zA-Z0-9 -]{1,64}$/.test(uiLocales) &&
+		(request.nextUrl.pathname === "/sign-in" ||
+			request.nextUrl.pathname.startsWith("/oauth/") ||
+			request.nextUrl.pathname.startsWith("/two-factor"))
+	) {
+		requestHeaders.set("x-accounts-ui-locales", uiLocales);
+	}
+	if (isDeviceAccountRoute) {
+		requestHeaders.set(ACCOUNT_RETURN_PATH_HEADER, returnPath);
+	}
+	return NextResponse.next({ request: { headers: requestHeaders } });
 }
 
 export const config = {

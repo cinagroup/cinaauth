@@ -54,7 +54,7 @@ const Providers = ({
 
 	return (
 		<I18nProvider initialLocale={initialLocale}>
-			<ThemeProvider attribute="class" defaultTheme="light">
+			<ThemeProvider attribute="class" defaultTheme="light" enableSystem>
 				<QueryClientProvider client={queryClient}>
 					{/* Devtools are dev-only — keep out of production bundle. */}
 					{process.env.NODE_ENV === "development" && <DevtoolsLazy />}

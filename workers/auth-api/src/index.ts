@@ -55,6 +55,17 @@ import {
 } from "./auth-routing";
 import { getDisabledAuthenticationMethod } from "./authentication-method-gate";
 import { getAuthCapabilities } from "./capabilities";
+import { consumeStaffFactor, SHOP_FACTOR_URL } from "./cinashop-factor";
+import { BUYER_HOLDS_URL, shopBuyerHolds } from "./cinashop-holds";
+import {
+	ensureShopClient,
+	isShopId,
+	SHOP_ALERT_URL,
+	SHOP_STATUS_URL,
+	shopAlert,
+	shopClient,
+	shopStatus,
+} from "./cinashop-oidc";
 import {
 	ensureCinatokenOidcClient,
 	isCinatokenOidcAuthorizationRequest,
@@ -2345,6 +2356,27 @@ app.on(
 // Auth catch-all route handler
 app.use("/api/auth/oauth2/authorize", async (c, next) => {
 	const origins = requireAuthOriginConfig(c.var.runtimeEnv);
+	const clientId = c.req.query("client_id") ?? "";
+	if (isShopId(clientId)) {
+		const client = shopClient(c.var.runtimeEnv, clientId);
+		if (
+			!client ||
+			c.req.method !== "GET" ||
+			c.req.queries("client_id")?.length !== 1
+		) {
+			return withNoStore(c.json({ error: "invalid_client" }, 400));
+		}
+		const db = createDatabase(c.env);
+		try {
+			await ensureShopClient(db, client);
+		} catch {
+			return withNoStore(c.json({ error: "temporarily_unavailable" }, 503));
+		} finally {
+			await db.end().catch(() => undefined);
+		}
+		await next();
+		return;
+	}
 	const isAdminRequest = isAdminOidcAuthorizationRequest(c.req.raw);
 	const isCinatokenRequest = isCinatokenOidcAuthorizationRequest(c.req.raw);
 	const isDemoRequest = isOidcDemoAuthorizationRequest(
@@ -3099,7 +3131,14 @@ const runOrganizationIdentityOutboxRetention = async (
 };
 
 export default {
-	fetch: (request, env, ctx) => app.fetch(request, env, ctx),
+	fetch: (request, env, ctx) => {
+		if (request.url === SHOP_FACTOR_URL)
+			return consumeStaffFactor(request, env);
+		if (request.url === BUYER_HOLDS_URL) return shopBuyerHolds(request, env);
+		if (request.url === SHOP_STATUS_URL) return shopStatus(request, env);
+		if (request.url === SHOP_ALERT_URL) return shopAlert(request, env);
+		return app.fetch(request, env, ctx);
+	},
 	queue: handleQueueBatch,
 	scheduled: (event, env, ctx) => {
 		if (event.cron === ORGANIZATION_IDENTITY_OUTBOX_CRON) {

@@ -3,12 +3,21 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { useI18n } from "@/components/i18n-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import type { Session } from "@/lib/auth";
 import { authClient } from "@/lib/auth-client";
 
-export function SelectAccountBtn({ session }: { session: Partial<Session> }) {
+export function SelectAccountBtn({
+	session,
+}: {
+	session: {
+		user: Pick<Session["user"], "name" | "email" | "image">;
+		session: Pick<Session["session"], "token">;
+	};
+}) {
+	const { messages } = useI18n();
 	return (
 		<Button
 			type="button"
@@ -17,7 +26,7 @@ export function SelectAccountBtn({ session }: { session: Partial<Session> }) {
 			onClick={async () => {
 				try {
 					if (!session.session?.token) {
-						toast.error("No session");
+						toast.error(messages.selectFailed);
 						return;
 					}
 					const { data: active, error: activeError } =
@@ -25,19 +34,18 @@ export function SelectAccountBtn({ session }: { session: Partial<Session> }) {
 							sessionToken: session.session.token,
 						});
 					if (activeError || !active?.session) {
-						toast.error(activeError?.message ?? "Failed to set active session");
+						toast.error(messages.selectFailed);
 						return;
 					}
 					const { data, error } = await authClient.oauth2.continue({
 						selected: true,
 					});
-					if (error || !active?.session || !data.redirect || !data?.url) {
-						toast.error(error?.message ?? "Failed to continue");
-						return;
+					// CinaAuth's redirect plugin owns the return navigation.
+					if (error || !data?.redirect || !data.url) {
+						toast.error(messages.selectFailed);
 					}
-					window.location.href = data.url;
-				} catch (error) {
-					toast.error(String(error));
+				} catch {
+					toast.error(messages.selectFailed);
 				}
 			}}
 		>
@@ -59,11 +67,12 @@ export function SelectAccountBtn({ session }: { session: Partial<Session> }) {
 }
 
 export function AnotherAccountBtn() {
+	const { messages } = useI18n();
 	const params = useSearchParams();
 	return (
 		<Button asChild className="h-12 w-full" variant="outline">
 			<Link href={`/sign-in${params ? `?${params.toString()}` : ""}`}>
-				Another Account
+				{messages.anotherAccount}
 			</Link>
 		</Button>
 	);

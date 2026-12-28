@@ -3,6 +3,16 @@ import type { OrganizationIdentityEvent } from "./organization-identity-events";
 import type { PrivacyExportMessage } from "./privacy-export";
 
 export interface CloudflareBindings extends Cloudflare.Env {
+	/** Optional independent secrets, absent until each shop client is commissioned. */
+	CINASHOP_PC_OIDC_SECRET?: string;
+	CINASHOP_H5_OIDC_SECRET?: string;
+	CINASHOP_KEFU_OIDC_SECRET?: string;
+	CINASHOP_SUPPLIER_OIDC_SECRET?: string;
+	CINASHOP_ADMIN_OIDC_SECRET?: string;
+	CINASHOP_STATUS_SECRET?: string;
+	CINASHOP_BUYER_HOLD_SECRET?: string;
+	CINASHOP_ALERT_SECRET?: string;
+	CINASHOP_STAFF_ALERT_SECRET?: string;
 	/** Canonical cinatoken application origin registered as an OAuth audience. */
 	CINAAUTH_CINATOKEN_ORIGIN?: string;
 	/** Fixed cinatoken OAuth client identifier. */

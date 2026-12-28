@@ -16,6 +16,31 @@ export { DeliveryProviderConfig } from "./provider-config";
 
 export type DeliveryMessage =
 	| {
+			kind: "cinashop-staff-security";
+			payload: {
+				email: string;
+				action: "approved" | "revoked";
+				clientId: "cinashop-kefu" | "cinashop-supplier" | "cinashop-admin";
+				at: number;
+			};
+	  }
+	| {
+			kind: "cinashop-security";
+			payload: {
+				email: string;
+				action:
+					| "link"
+					| "pause"
+					| "resume"
+					| "unlink"
+					| "device_revoke"
+					| "devices_revoke"
+					| "recover";
+				clientId: "cinashop-pc" | "cinashop-h5";
+				at: number;
+			};
+	  }
+	| {
 			kind: "email-otp";
 			payload: {
 				email: string;
@@ -167,6 +192,11 @@ const maskPhoneNumber = (phoneNumber: string) =>
 	phoneNumber.replace(/\d(?=\d{2})/g, "*");
 
 const deliveryTarget = (message: DeliveryMessage) => {
+	if (
+		message.kind === "cinashop-security" ||
+		message.kind === "cinashop-staff-security"
+	)
+		return undefined;
 	if ("email" in message.payload) {
 		return maskEmail(message.payload.email);
 	}
@@ -382,6 +412,42 @@ export const parseDeliveryMessage = (rawBody: string): DeliveryMessage => {
 	const kind = parsed.kind;
 	const payload = payloadValue;
 	if (
+		(kind === "cinashop-security" || kind === "cinashop-staff-security") &&
+		Object.keys(parsed).length === 2 &&
+		Object.keys(payload).length === 4 &&
+		isEmail(payload.email) &&
+		!/[,;<>]/.test(payload.email) &&
+		typeof payload.at === "number" &&
+		Number.isSafeInteger(payload.at) &&
+		payload.at > Math.floor(Date.now() / 1000) - 86400 &&
+		payload.at <= Math.floor(Date.now() / 1000) + 60
+	) {
+		const { email, action, clientId, at } = payload;
+		if (
+			kind === "cinashop-staff-security" &&
+			(clientId === "cinashop-admin" ||
+				clientId === "cinashop-supplier" ||
+				clientId === "cinashop-kefu") &&
+			(action === "approved" || action === "revoked")
+		)
+			return { kind, payload: { email, action, clientId, at } };
+		if (
+			kind === "cinashop-security" &&
+			(clientId === "cinashop-pc" || clientId === "cinashop-h5") &&
+			typeof action === "string" &&
+			Object.hasOwn(shopEvents, action)
+		)
+			return {
+				kind,
+				payload: {
+					email,
+					action: action as keyof typeof shopEvents,
+					clientId,
+					at,
+				},
+			};
+	}
+	if (
 		kind === "email-otp" &&
 		typeof payload.email === "string" &&
 		typeof payload.otp === "string" &&
@@ -593,10 +659,81 @@ const isSmsProviderConfig = (
 	config: EmailProviderConfig | SmsProviderConfig,
 ): config is SmsProviderConfig => "accountSid" in config;
 
+const staffEvents = {
+	approved: ["工作账号已获授权", "工作帳號已獲授權", "Staff access granted"],
+	revoked: ["工作账号授权已撤销", "工作帳號授權已撤銷", "Staff access revoked"],
+} as const;
+
+const staffRoles = {
+	"cinashop-admin": "管理 / Administration",
+	"cinashop-supplier": "供应商 / 供應商 / Supplier",
+	"cinashop-kefu": "客服 / Support",
+} as const;
+
+const shopEvents = {
+	link: ["已绑定 CinaAuth", "已綁定 CinaAuth", "CinaAuth linked"],
+	pause: [
+		"已暂停 CinaAuth 登录",
+		"已暫停 CinaAuth 登入",
+		"CinaAuth sign-in paused",
+	],
+	resume: [
+		"已恢复 CinaAuth 登录",
+		"已恢復 CinaAuth 登入",
+		"CinaAuth sign-in restored",
+	],
+	unlink: ["已解除 CinaAuth 绑定", "已解除 CinaAuth 綁定", "CinaAuth unlinked"],
+	device_revoke: ["已退出一台设备", "已登出一台裝置", "One device signed out"],
+	recover: ["已使用商城恢复码", "已使用商城復原碼", "Shop recovery code used"],
+	devices_revoke: ["已批量退出设备", "已批次登出裝置", "Devices signed out"],
+} as const;
+
 export const createProviderRequestForConfig = (
 	message: DeliveryMessage,
 	config: EmailProviderConfig | SmsProviderConfig,
 ): ProviderRequest => {
+	if (
+		message.kind === "cinashop-security" ||
+		message.kind === "cinashop-staff-security"
+	) {
+		if (isSmsProviderConfig(config)) {
+			return raise(
+				503,
+				"email_provider_missing",
+				"Email provider is unavailable",
+			);
+		}
+		const { email, at } = message.payload;
+		const time =
+			new Date(at * 1000).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+		let lines: string[];
+		if (message.kind === "cinashop-staff-security") {
+			const [cn, tw, en] = staffEvents[message.payload.action];
+			lines = [
+				staffRoles[message.payload.clientId] + " · " + time,
+				cn + "。如有疑问，请立即联系岗位负责人。",
+				tw + "。如有疑問，請立即聯絡職務負責人。",
+				en + ". If this was unexpected, contact your supervisor immediately.",
+			];
+		} else {
+			const [cn, tw, en] = shopEvents[message.payload.action];
+			lines = [
+				(message.payload.clientId === "cinashop-pc" ? "PC" : "H5") +
+					" · " +
+					time,
+				cn + "。如非本人操作，请立即联系商城客服。",
+				tw + "。如非本人操作，請立即聯絡商城客服。",
+				en + ". If you did not do this, contact CinaShop support immediately.",
+			];
+		}
+		return emailProviderRequest(
+			config,
+			email,
+			"CinaShop 安全通知 / Security alert",
+			lines.join("\n\n"),
+			lines.map((line) => "<p>" + escapeHtml(line) + "</p>").join(""),
+		);
+	}
 	if (isEmailOtpMessage(message)) {
 		if (isSmsProviderConfig(config)) {
 			return raise(

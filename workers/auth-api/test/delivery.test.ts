@@ -43,6 +43,39 @@ afterEach(() => {
 });
 
 describe("delivery webhook", () => {
+	it("never falls back to public fetch for a CinaShop security notice", async () => {
+		const send = vi.fn(async () => Response.json({ success: true }));
+		vi.stubGlobal("fetch", send);
+		const notice: DeliveryMessage = {
+			kind: "cinashop-security",
+			payload: {
+				email: "buyer@example.com",
+				clientId: "cinashop-pc",
+				at: Math.floor(Date.now() / 1000),
+				action: "devices_revoke",
+			},
+		};
+		const config = {
+			CINAAUTH_DELIVERY_WEBHOOK_URL:
+				"https://delivery.invalid/cinaauth/delivery",
+			CINAAUTH_DELIVERY_WEBHOOK_SECRET: "d".repeat(43),
+		};
+		const id = "cinashop-" + crypto.randomUUID();
+		await expect(deliverToWebhook(config, notice, { id })).rejects.toThrow(
+			"private delivery",
+		);
+		const fetch = vi.fn(async () => Response.json({ ok: true }));
+		await expect(
+			deliverToWebhook(
+				{ ...config, CINAAUTH_DELIVERY_SERVICE: { fetch } },
+				notice,
+				{ id },
+			),
+		).rejects.toThrow("not accepted");
+		expect(fetch).toHaveBeenCalledOnce();
+		expect(send).not.toHaveBeenCalled();
+	});
+
 	it("sends signed delivery requests without leaking raw secrets into logs", async () => {
 		const webhookSecret = "delivery-secret-".repeat(3);
 		// The signature timestamp is the send time, not the (older) enqueue time

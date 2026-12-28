@@ -461,6 +461,103 @@ describe("delivery worker", () => {
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
 
+	it("delivers a fixed CinaShop security notice once per event and rejects arbitrary messages", async () => {
+		const env = makeEnv();
+		const payload = {
+			email: "buyer@example.com",
+			action: "pause",
+			clientId: "cinashop-h5",
+			at: Math.floor(Date.now() / 1000),
+		};
+		const body = (extra = {}) =>
+			JSON.stringify({
+				kind: "cinashop-security",
+				payload: { ...payload, ...extra },
+			});
+		const calls: string[] = [];
+		vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+			calls.push(String(init.body));
+			return new Response(null, { status: 202 });
+		});
+		for (const extra of [
+			{ action: "login" },
+			{ clientId: "cinashop-admin" },
+			{ at: 0 },
+			{ email: "a@b.com,other@example.com" },
+			{ url: "https://invalid.test" },
+		]) {
+			expect(
+				(await fetchWorker(await signedRequest(body(extra), env), env)).status,
+			).toBe(400);
+		}
+		for (const duplicate of [false, true]) {
+			const result = await fetchWorker(await signedRequest(body(), env), env);
+			expect(await result.json()).toEqual({ success: true, duplicate });
+		}
+		expect(calls).toHaveLength(1);
+		const sent = JSON.parse(calls[0]!);
+		expect(sent.subject).toContain("CinaShop");
+		for (const value of ["H5", "暂停", "暫停", "paused", "UTC"]) {
+			expect(sent.text).toContain(value);
+		}
+		expect(sent.text).not.toMatch(/https?:|@/);
+		const recovered = await fetchWorker(
+			await signedRequest(body({ action: "recover" }), env, {
+				deliveryId: "delivery-recovery",
+			}),
+			env,
+		);
+		expect(recovered.status).toBe(200);
+		expect(calls).toHaveLength(2);
+		const notice = JSON.parse(calls[1]!);
+		for (const value of ["恢复码", "復原碼", "Shop recovery code used"]) {
+			expect(notice.text).toContain(value);
+		}
+	});
+
+	it("sends only fixed staff templates and rejects unrelated fields and clients", async () => {
+		const env = makeEnv();
+		const send = async (extra = {}) => {
+			const body = JSON.stringify({
+				kind: "cinashop-staff-security",
+				payload: {
+					at: Math.floor(Date.now() / 1000),
+					email: "worker@example.com",
+					action: "approved",
+					clientId: "cinashop-supplier",
+					...extra,
+				},
+			});
+			return fetchWorker(await signedRequest(body, env), env);
+		};
+		const calls: string[] = [];
+		vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+			calls.push(String(init.body));
+			return new Response(null, { status: 202 });
+		});
+		for (const extra of [
+			{ action: "recover" },
+			{ clientId: "cinashop-pc" },
+			{ invite: "private" },
+			{ email: "a@b.com,x@y.com" },
+			{ at: 0 },
+		])
+			expect((await send(extra)).status).toBe(400);
+		for (const duplicate of [false, true])
+			expect(await (await send()).json()).toEqual({ success: true, duplicate });
+		expect(calls).toHaveLength(1);
+		const sent = JSON.parse(calls[0]!);
+		for (const value of [
+			"Supplier",
+			"已获授权",
+			"已獲授權",
+			"Staff access granted",
+			"UTC",
+		])
+			expect(sent.text).toContain(value);
+		expect(sent.text + sent.html).not.toMatch(/https?:|@|private/);
+	});
+
 	it("reports missing provider inputs in readiness without exposing secrets", async () => {
 		const env = makeEnv({
 			RESEND_API_KEY: undefined,

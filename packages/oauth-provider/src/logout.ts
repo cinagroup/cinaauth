@@ -392,19 +392,32 @@ function isBrowserNavigation(ctx: GenericEndpointContext): boolean {
 	);
 }
 
-const LOGOUT_PAGE_CSP =
-	"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
-// Browsers apply form-action to every redirect that follows the confirmation
-// POST, so it would block the post-logout redirect to the client and any
-// redirect the client makes after it.
-const LOGOUT_CONFIRMATION_PAGE_CSP =
-	"default-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+// Chromium also applies form-action to the 302 following a confirmation.
+// Only use the client's exact registered return URI from the checked context.
+// Never interpolate the query, state, wildcard hosts or custom URI schemes.
+function logoutRedirectSource(
+	confirmation?: LogoutConfirmationContext,
+): string {
+	if (!confirmation?.clientId || !confirmation.postLogoutRedirectUri) return "";
+	try {
+		const target = new URL(confirmation.postLogoutRedirectUri);
+		if (
+			(target.protocol === "https:" || target.protocol === "http:") &&
+			/^[a-z0-9.-]+$/i.test(target.hostname)
+		) {
+			return ` ${target.origin}`;
+		}
+	} catch {
+		// Keep the policy same-origin only.
+	}
+	return "";
+}
 
 function logoutPage(
 	title: string,
 	body: string,
 	status = 200,
-	contentSecurityPolicy = LOGOUT_PAGE_CSP,
+	confirmation?: LogoutConfirmationContext,
 ): Response {
 	return new Response(
 		`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head><body>${body}</body></html>`,
@@ -412,7 +425,7 @@ function logoutPage(
 			status,
 			headers: {
 				"cache-control": "no-store",
-				"content-security-policy": contentSecurityPolicy,
+				"content-security-policy": `default-src 'none'; form-action 'self'${logoutRedirectSource(confirmation)}; base-uri 'none'; frame-ancestors 'none'`,
 				"content-type": "text/html; charset=utf-8",
 				pragma: "no-cache",
 				"x-content-type-options": "nosniff",
@@ -421,26 +434,28 @@ function logoutPage(
 	);
 }
 
+// A proxy can serve the form on a different origin from the issuer. The
+// confirmation cookie and the form-action CSP both belong to the serving host.
 function logoutConfirmationPath(ctx: GenericEndpointContext): string {
-	return `${ctx.context.baseURL.replace(/\/$/, "")}/oauth2/end-session/confirm`;
-}
-
-function logoutConfirmationCookiePath(ctx: GenericEndpointContext): string {
 	try {
-		const url = new URL(logoutConfirmationPath(ctx));
-		return url.pathname;
+		const url = new URL(ctx.context.baseURL);
+		const base = url.pathname.replace(/^\/+/, "/").replace(/\/$/, "");
+		return `${base}/oauth2/end-session/confirm`;
 	} catch {
 		return "/oauth2/end-session/confirm";
 	}
 }
 
-function logoutConfirmationPage(ctx: GenericEndpointContext): Response {
+function logoutConfirmationPage(
+	ctx: GenericEndpointContext,
+	confirmation: LogoutConfirmationContext,
+): Response {
 	const action = logoutConfirmationPath(ctx);
 	return logoutPage(
 		"Confirm logout",
 		`<main><h1>Confirm logout</h1><p>Do you want to log out of this account?</p><form method="post" data-oidc-logout-confirmation action="${escapeHtml(action)}"><button type="submit" name="action" value="confirm">Confirm logout</button></form></main>`,
 		200,
-		LOGOUT_CONFIRMATION_PAGE_CSP,
+		confirmation,
 	);
 }
 
@@ -489,7 +504,7 @@ function logoutConfirmationCookieOptions(
 		...ctx.context.authCookies.sessionToken.attributes,
 		httpOnly: true,
 		maxAge,
-		path: logoutConfirmationCookiePath(ctx),
+		path: logoutConfirmationPath(ctx),
 		sameSite: "lax" as const,
 	};
 }
@@ -818,7 +833,7 @@ async function confirmationRequired(
 	if (!currentSession) {
 		if (isBrowserNavigation(ctx)) {
 			await setLogoutConfirmationState(ctx, undefined, confirmation);
-			return logoutConfirmationPage(ctx);
+			return logoutConfirmationPage(ctx, confirmation);
 		}
 		return logoutProtocolError(
 			ctx,
@@ -840,7 +855,7 @@ async function confirmationRequired(
 		currentSession.session.id,
 		confirmation,
 	);
-	return logoutConfirmationPage(ctx);
+	return logoutConfirmationPage(ctx, confirmation);
 }
 
 async function completeConfirmedLogout(

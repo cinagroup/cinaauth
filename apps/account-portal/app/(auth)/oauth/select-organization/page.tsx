@@ -1,15 +1,20 @@
-import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { AuthText } from "@/components/auth/auth-text";
 import { Button } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
+import { homeMessages } from "@/lib/i18n";
+import { getRequestLocale } from "@/lib/request-locale";
 import { GoBackBtn, SelectOrganizationBtn } from "./org-buttons";
 
-export const metadata: Metadata = {
-	title: "Select Organization",
-	description: "Specify which organization to authorize to this application",
-};
+export async function generateMetadata() {
+	const messages = homeMessages[await getRequestLocale()];
+	return {
+		title: messages.chooseOrganization,
+		description: messages.chooseOrganizationHelp,
+	};
+}
 
 export default async function SelectOrganizationPage() {
 	const organizations = await auth.api.listOrganizations({
@@ -18,8 +23,8 @@ export default async function SelectOrganizationPage() {
 	return (
 		<AuthShell
 			variant="transaction"
-			title="Choose an organization"
-			description="Select the organization whose information this application may access."
+			title={<AuthText name="chooseOrganization" />}
+			description={<AuthText name="chooseOrganizationHelp" />}
 		>
 			{organizations.length ? (
 				<div className="space-y-3">
@@ -33,12 +38,13 @@ export default async function SelectOrganizationPage() {
 			) : (
 				<div className="space-y-4">
 					<p className="rounded-md border border-hairline bg-canvas-soft p-4 text-sm leading-6 text-body">
-						This application requested organization access, but this account
-						does not have an organization yet.
+						<AuthText name="noOrganizations" />
 					</p>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<Button asChild size="lg" className="w-full">
-							<Link href="/dashboard">Create organization</Link>
+							<Link href="/dashboard">
+								<AuthText name="createOrganization" />
+							</Link>
 						</Button>
 						<GoBackBtn />
 					</div>

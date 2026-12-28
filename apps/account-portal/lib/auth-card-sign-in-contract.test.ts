@@ -61,7 +61,7 @@ describe("Accounts card-first sign-in contract", () => {
 		expect(isAuthenticationPath("/oauth/consent")).toBe(true);
 		expect(isAuthenticationPath("/oauth/select-account")).toBe(true);
 		expect(isAuthenticationPath("/oauth/select-organization")).toBe(true);
-		expect(isAuthenticationPath("/two-factor/backup")).toBe(false);
+		expect(isAuthenticationPath("/two-factor/backup")).toBe(true);
 		expect(isAuthenticationPath("/device/approve")).toBe(false);
 		expect(isAuthenticationPath("/accept-invitation/example")).toBe(false);
 		expect(isAuthenticationPath("/sign-in-preview")).toBe(false);

@@ -14,6 +14,11 @@ const securityDateFormatters: Record<Locale, Intl.DateTimeFormat> = {
 		timeStyle: "short",
 		timeZone: "UTC",
 	}),
+	"zh-TW": new Intl.DateTimeFormat("zh-TW", {
+		dateStyle: "medium",
+		timeStyle: "short",
+		timeZone: "UTC",
+	}),
 };
 
 /** Format security-event timestamps identically during SSR and hydration. */

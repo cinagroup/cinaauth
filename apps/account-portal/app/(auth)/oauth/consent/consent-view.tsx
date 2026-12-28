@@ -1,3 +1,5 @@
+"use client";
+
 import {
 	BadgeCheck,
 	Building,
@@ -9,9 +11,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { useI18n } from "@/components/i18n-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import type { OAuthConsentScope } from "@/lib/oauth-consent-scopes";
-import { getOAuthClientMonogram } from "@/lib/oauth-consent-scopes";
+import { withName } from "@/lib/i18n";
+import {
+	getOAuthClientMonogram,
+	resolveOAuthConsentScopes,
+} from "@/lib/oauth-consent-scopes";
 import { ConsentBtns } from "./consent-buttons";
 
 function ConsentScopeIcon({ scope }: { scope: string }) {
@@ -36,7 +42,7 @@ export function OAuthConsentView({
 	isOfficialClient,
 	returnHost,
 	user,
-	requestedScopes,
+	scope,
 	organizationName,
 }: {
 	clientName: string;
@@ -47,49 +53,48 @@ export function OAuthConsentView({
 		email: string;
 		image?: string | null;
 	};
-	requestedScopes: OAuthConsentScope[];
+	scope?: string;
 	organizationName?: string;
 }) {
+	const { locale, messages } = useI18n();
+	const requestedScopes = resolveOAuthConsentScopes(scope, locale);
 	return (
 		<AuthShell
 			variant="transaction"
-			title={`Allow ${clientName} to access your account?`}
+			title={withName(messages.authorize, clientName)}
 			description={
-				returnHost
-					? `Review the requested access before continuing to ${returnHost}.`
-					: "Review the requested access before continuing."
+				returnHost ? withName(messages.reviewHost, returnHost) : messages.review
 			}
 			footer={
 				<p>
-					View the CinaSeek{" "}
+					{messages.viewPolicies}{" "}
 					<Link
 						href="https://www.cinagroup.com/terms"
 						className="text-link underline underline-offset-4 hover:text-link-deep"
 						target="_blank"
 						rel="noopener noreferrer"
 					>
-						Terms of Service
+						{messages.termsOfService}
 					</Link>{" "}
-					and{" "}
+					{messages.and}{" "}
 					<Link
 						href="https://www.cinagroup.com/privacy"
 						className="text-link underline underline-offset-4 hover:text-link-deep"
 						target="_blank"
 						rel="noopener noreferrer"
 					>
-						Privacy Policy
+						{messages.privacyPolicy}
 					</Link>
-					.
 				</p>
 			}
 		>
 			<div className="space-y-4">
 				<section
-					aria-label="Application requesting access"
+					aria-label={messages.requestingApp}
 					className="flex items-center gap-3 rounded-md border border-hairline bg-canvas-soft p-3"
 				>
 					<span
-						aria-label={`${clientName} application`}
+						aria-hidden
 						className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground shadow-inset-hairline"
 					>
 						{getOAuthClientMonogram(clientName)}
@@ -99,31 +104,31 @@ export function OAuthConsentView({
 						{isOfficialClient ? (
 							<p className="mt-1 flex items-center gap-1.5 text-sm text-body">
 								<BadgeCheck size={16} aria-hidden className="text-link" />
-								CinaSeek official application
+								{messages.officialApp}
 							</p>
 						) : (
-							<p className="mt-1 text-sm text-body">OAuth application</p>
+							<p className="mt-1 text-sm text-body">{messages.oauthApp}</p>
 						)}
 					</div>
 				</section>
 
 				<section
-					aria-label="Account granting access"
+					aria-label={messages.grantingAccount}
 					className="flex items-center gap-3 rounded-md border border-hairline p-3"
 				>
 					<Avatar className="size-9 shrink-0">
 						<AvatarImage
 							src={user.image || undefined}
-							alt={`${user.name} avatar`}
+							alt=""
 							className="object-cover"
 						/>
 						<AvatarFallback>
 							{user.name.charAt(0) || user.email.charAt(0)}
 						</AvatarFallback>
 					</Avatar>
-					<div className="min-w-0">
+					<div className="min-w-0 break-words">
 						<p className="text-xs font-medium uppercase tracking-wide text-mute">
-							Signed in as
+							{messages.signedInAs}
 						</p>
 						<p className="truncate font-medium text-ink">{user.name}</p>
 						<p className="truncate text-sm text-body">{user.email}</p>
@@ -135,13 +140,13 @@ export function OAuthConsentView({
 						id="requested-access-title"
 						className="text-base font-semibold text-ink"
 					>
-						What this application can access
+						{messages.permissions}
 					</h2>
 					<ul className="mt-2 space-y-2.5">
 						{requestedScopes.map((requestedScope) => {
 							const description =
 								requestedScope.scope === "read:organization" && organizationName
-									? `Read information about your organization ${organizationName}.`
+									? withName(messages.readOrganization, organizationName)
 									: requestedScope.description;
 
 							return (
@@ -152,13 +157,16 @@ export function OAuthConsentView({
 									<span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-canvas-soft text-ink">
 										<ConsentScopeIcon scope={requestedScope.scope} />
 									</span>
-									<div className="min-w-0">
+									<div className="min-w-0 break-words">
 										<p className="font-medium text-ink">
 											{requestedScope.label}
 										</p>
 										<p>
 											{description ??
-												`Additional permission requested: ${requestedScope.scope}`}
+												withName(
+													messages.extraPermission,
+													requestedScope.scope,
+												)}
 										</p>
 									</div>
 								</li>

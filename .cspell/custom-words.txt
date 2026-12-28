@@ -40,3 +40,6 @@ unconfigured
 unpair
 untriaged
 xsigned
+kefu
+navigations
+rtrim

@@ -3,10 +3,13 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { withName } from "@/lib/i18n";
 
 export function ConsentBtns({ clientName }: { clientName: string }) {
+	const { messages } = useI18n();
 	const [pendingAction, setPendingAction] = useState<
 		"authorize" | "cancel" | null
 	>(null);
@@ -18,13 +21,12 @@ export function ConsentBtns({ clientName }: { clientName: string }) {
 				{ accept },
 				{ throw: true },
 			);
-			if (response.redirect && response.url) {
-				window.location.href = response.url;
-				return;
-			}
+			// CinaAuth's redirect plugin has already started the navigation.
+			// Assigning location again can cancel the first, single-use callback.
+			if (response.redirect && response.url) return;
 			throw new Error("The authorization server did not return a redirect.");
 		} catch {
-			toast.error(accept ? "Failed to authorize" : "Failed to cancel");
+			toast.error(accept ? messages.authorizationError : messages.cancelError);
 		} finally {
 			setPendingAction(null);
 		}
@@ -36,19 +38,19 @@ export function ConsentBtns({ clientName }: { clientName: string }) {
 				type="button"
 				className="w-full"
 				size="lg"
-				aria-label={`Allow and continue to ${clientName}`}
+				aria-label={withName(messages.allowClient, clientName)}
 				disabled={pendingAction !== null}
 				onClick={() => submitConsent(true)}
 			>
 				{pendingAction === "authorize" ? (
 					<>
 						<Loader2 size={16} aria-hidden className="animate-spin" />
-						Allowing…
+						{messages.allowing}
 					</>
 				) : (
 					<>
-						<span className="sm:hidden">Allow</span>
-						<span className="hidden sm:inline">Allow and continue</span>
+						<span className="sm:hidden">{messages.allow}</span>
+						<span className="hidden sm:inline">{messages.allowContinue}</span>
 					</>
 				)}
 			</Button>
@@ -57,19 +59,19 @@ export function ConsentBtns({ clientName }: { clientName: string }) {
 				className="w-full"
 				size="lg"
 				variant="outline"
-				aria-label={`Cancel and return to ${clientName}`}
+				aria-label={withName(messages.cancelClient, clientName)}
 				disabled={pendingAction !== null}
 				onClick={() => submitConsent(false)}
 			>
 				{pendingAction === "cancel" ? (
 					<>
 						<Loader2 size={16} aria-hidden className="animate-spin" />
-						Returning…
+						{messages.returning}
 					</>
 				) : (
 					<>
-						<span className="sm:hidden">Cancel</span>
-						<span className="hidden sm:inline">Cancel and return</span>
+						<span className="sm:hidden">{messages.cancelAccess}</span>
+						<span className="hidden sm:inline">{messages.cancelReturn}</span>
 					</>
 				)}
 			</Button>

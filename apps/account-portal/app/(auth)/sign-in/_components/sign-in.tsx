@@ -131,7 +131,7 @@ export default function SignIn({
 							onClick={async () => {
 								const result = await authClient.signIn.passkey();
 								if (result.error) {
-									toast.error(result.error.message || messages.passkeyFailed);
+									toast.error(messages.passkeyFailed);
 									return;
 								}
 								window.location.href = callbackURL;

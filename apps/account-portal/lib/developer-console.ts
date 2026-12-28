@@ -83,6 +83,11 @@ const developerDateFormatters: Record<Locale, Intl.DateTimeFormat> = {
 		timeStyle: "short",
 		timeZone: "UTC",
 	}),
+	"zh-TW": new Intl.DateTimeFormat("zh-TW", {
+		dateStyle: "medium",
+		timeStyle: "short",
+		timeZone: "UTC",
+	}),
 };
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);

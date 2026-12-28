@@ -9,6 +9,7 @@ export async function getRequestLocale() {
 	]);
 	return resolveLocale({
 		cookieLocale: cookieStore.get(LOCALE_COOKIE_NAME)?.value,
+		uiLocales: requestHeaders.get("x-accounts-ui-locales"),
 		acceptLanguage: requestHeaders.get("accept-language"),
 	});
 }

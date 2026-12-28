@@ -1,6 +1,10 @@
+"use client";
+
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
+import { useI18n } from "@/components/i18n-provider";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
@@ -21,10 +25,10 @@ export function AuthShell({
 	footer,
 	variant = "default",
 	themeLabel,
-	protectedLabel = "Protected by CinaSeek authentication",
+	protectedLabel,
 }: {
-	title: string;
-	description?: string;
+	title: ReactNode;
+	description?: ReactNode;
 	children: ReactNode;
 	backHref?: string;
 	backLabel?: string;
@@ -33,6 +37,8 @@ export function AuthShell({
 	themeLabel?: string;
 	protectedLabel?: string;
 }) {
+	const { messages } = useI18n();
+	protectedLabel ??= messages.protectedBy;
 	const isTransaction = variant === "transaction";
 
 	return (
@@ -83,7 +89,7 @@ export function AuthShell({
 								className={cn(
 									"min-w-0 text-balance text-left font-semibold text-ink",
 									isTransaction
-										? "text-2xl leading-8 tracking-[-0.8px] sm:pr-12"
+										? "break-words text-2xl leading-8 tracking-[-0.8px] sm:pr-12"
 										: "text-[28px] leading-9 tracking-[-0.8px] sm:text-[32px] sm:leading-10 sm:tracking-[-1.1px]",
 								)}
 							>
@@ -94,6 +100,11 @@ export function AuthShell({
 							<ThemeToggle label={themeLabel} />
 						</div>
 					</div>
+					{isTransaction && (
+						<div className="mt-3 flex justify-end">
+							<LanguageSwitcher />
+						</div>
+					)}
 					{description ? (
 						<p
 							className={cn(

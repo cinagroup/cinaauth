@@ -39,13 +39,17 @@ describe("Accounts authentication shell theme contract", () => {
 	it("uses accessible Lucide theme icons without hydration-sensitive artwork", () => {
 		const toggleSource = readSource("../components/theme-toggle.tsx");
 
-		expect(toggleSource).toContain('import { Moon, Sun } from "lucide-react"');
-		expect(toggleSource).toContain('label = "Toggle color theme"');
-		expect(toggleSource).toContain("aria-label={label}");
-		expect(toggleSource).toContain("title={label}");
-		expect(toggleSource).toContain('type="button"');
-		expect(toggleSource).toContain("suppressHydrationWarning");
-		expect(toggleSource).toContain('resolvedTheme === "dark"');
+		expect(toggleSource).toContain(
+			'import { Monitor, Moon, Sun } from "lucide-react"',
+		);
+		expect(toggleSource).toContain("aria-label={title}");
+		expect(toggleSource).toContain("messages.themeToggle");
+		expect(toggleSource).toContain("setTheme(value)");
+		expect(toggleSource).toContain("cinaseek-accounts-theme=");
+		expect(toggleSource).toContain("mounted ?");
+		for (const mode of ["light", "dark", "system"]) {
+			expect(toggleSource).toContain(`<option value="${mode}"`);
+		}
 		expect(toggleSource).not.toContain("<svg");
 	});
 

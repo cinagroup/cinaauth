@@ -3,6 +3,7 @@
 import type { Organization } from "cinaauth/plugins";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useI18n } from "@/components/i18n-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -12,6 +13,7 @@ export function SelectOrganizationBtn({
 }: {
 	organization: Partial<Organization>;
 }) {
+	const { messages } = useI18n();
 	return (
 		<Button
 			type="button"
@@ -20,7 +22,7 @@ export function SelectOrganizationBtn({
 			onClick={async () => {
 				try {
 					if (!organization.id) {
-						toast.error("No organization");
+						toast.error(messages.selectFailed);
 						return;
 					}
 					const { data: active, error: activeError } =
@@ -28,21 +30,18 @@ export function SelectOrganizationBtn({
 							organizationId: organization.id,
 						});
 					if (activeError || !active) {
-						toast.error(
-							activeError?.message ?? "Failed to set active organization",
-						);
+						toast.error(messages.selectFailed);
 						return;
 					}
 					const { data, error } = await authClient.oauth2.continue({
 						postLogin: true,
 					});
+					// CinaAuth's redirect plugin owns the return navigation.
 					if (error || !data?.redirect || !data.url) {
-						toast.error(error?.message ?? "Failed to continue");
-						return;
+						toast.error(messages.selectFailed);
 					}
-					window.location.href = data.url;
-				} catch (error) {
-					toast.error(String(error));
+				} catch {
+					toast.error(messages.selectFailed);
 				}
 			}}
 		>
@@ -63,6 +62,7 @@ export function SelectOrganizationBtn({
 }
 
 export function GoBackBtn() {
+	const { messages } = useI18n();
 	const router = useRouter();
 	return (
 		<Button
@@ -72,7 +72,7 @@ export function GoBackBtn() {
 			variant="outline"
 			onClick={() => router.back()}
 		>
-			Go back
+			{messages.back}
 		</Button>
 	);
 }

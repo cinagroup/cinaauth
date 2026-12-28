@@ -86,8 +86,8 @@ export function OAuthProviderButtons({
 				},
 			},
 			fetchOptions: {
-				onError(error) {
-					toast.error(error.error.message || messages.googleAuthFailed);
+				onError() {
+					toast.error(messages.googleAuthFailed);
 				},
 			},
 		});

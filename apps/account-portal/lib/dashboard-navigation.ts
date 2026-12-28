@@ -31,6 +31,7 @@ const AUTHENTICATION_PATH_PREFIXES = [
 	"/reset-password",
 	"/sign-in",
 	"/sign-up",
+	"/two-factor",
 ] as const;
 
 /** Keeps focused authentication flows outside the public marketing chrome. */

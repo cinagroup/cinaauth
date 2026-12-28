@@ -55,6 +55,8 @@ import {
 	TURNSTILE_ACTION,
 	TURNSTILE_PROTECTED_ENDPOINTS,
 } from "./captcha-config";
+import { staffFactorPlugin } from "./cinashop-factor";
+import { authorizeShopClient, isShopId } from "./cinashop-oidc";
 import { cinatokenOidcBridge } from "./cinatoken-oidc-bridge";
 import { CINATOKEN_OIDC_CLIENT_ID } from "./cinatoken-oidc-client";
 import { enqueueDelivery } from "./delivery";
@@ -279,6 +281,12 @@ export const createAuthPlugins = (
 			activeOrganizationId:
 				(session as Record<string, unknown>).activeOrganizationId ?? null,
 		})),
+		...(origins.authOrigin === "https://auth.staging.cinaseek.si" &&
+		(env.CINASHOP_KEFU_OIDC_SECRET ||
+			env.CINASHOP_ADMIN_OIDC_SECRET ||
+			env.CINASHOP_SUPPLIER_OIDC_SECRET)
+			? [staffFactorPlugin(env)]
+			: []),
 		twoFactor({
 			allowPasswordless: true,
 			additionalSignInEndpoints: ["/sign-in/email-otp"],
@@ -531,7 +539,13 @@ export const createAuthPlugins = (
 			],
 			clientPrivileges: ({ session, user }) =>
 				canUseDeveloperOAuthClients({ session, user }),
-			authorizeClient: ({ client }) => {
+			authorizeClient: ({ client, grantType }) => {
+				if (isShopId(client.clientId)) {
+					return (
+						grantType === "authorization_code" &&
+						authorizeShopClient(env, client)
+					);
+				}
 				// 1.7 derives client classification from its token authentication
 				// method. Reject contradictory flags retained on older stored rows.
 				const isPublicClient = client.tokenEndpointAuthMethod === "none";

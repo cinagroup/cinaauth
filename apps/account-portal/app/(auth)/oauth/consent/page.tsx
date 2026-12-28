@@ -1,20 +1,20 @@
-import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { homeMessages } from "@/lib/i18n";
 import type { OAuthConsentSearchParams } from "@/lib/oauth-consent-scopes";
 import {
 	buildOAuthConsentSignInPath,
 	getOfficialCinaSeekOAuthClientReturnHost,
 	isOfficialCinaSeekOAuthClient,
-	resolveOAuthConsentScopes,
 } from "@/lib/oauth-consent-scopes";
+import { getRequestLocale } from "@/lib/request-locale";
 import { OAuthConsentView } from "./consent-view";
 
-export const metadata: Metadata = {
-	title: "Authorize Application",
-	description: "Grant access to your account",
-};
+export async function generateMetadata() {
+	const messages = homeMessages[await getRequestLocale()];
+	return { title: messages.permissions, description: messages.review };
+}
 
 interface AuthorizePageProps {
 	searchParams: Promise<OAuthConsentSearchParams>;
@@ -62,8 +62,12 @@ export default async function AuthorizePage({
 			clientName={clientDetails.client_name}
 			isOfficialClient={isOfficialCinaSeekOAuthClient(clientId)}
 			returnHost={getOfficialCinaSeekOAuthClientReturnHost(clientId)}
-			user={session.user}
-			requestedScopes={resolveOAuthConsentScopes(scope)}
+			user={{
+				name: session.user.name,
+				email: session.user.email,
+				image: session.user.image,
+			}}
+			scope={scope}
 			organizationName={organization?.name}
 		/>
 	);

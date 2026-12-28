@@ -5,6 +5,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
 	Field,
@@ -14,14 +15,9 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
-import {
-	classifyTwoFactorVerificationData,
-	getTwoFactorErrorMessage,
-} from "@/lib/two-factor-verification";
+import { classifyTwoFactorVerificationData } from "@/lib/two-factor-verification";
 
-const backupCodeSchema = z.object({
-	code: z.string().trim().min(1, "Enter one of your backup codes."),
-});
+const backupCodeSchema = z.object({ code: z.string().trim().min(1) });
 
 type BackupCodeFormValues = z.infer<typeof backupCodeSchema>;
 
@@ -34,6 +30,7 @@ export function TwoFactorBackupCodeForm({
 	onSuccess,
 	onError,
 }: TwoFactorBackupCodeFormProps) {
+	const { messages } = useI18n();
 	const [loading, startTransition] = useTransition();
 	const [isVerified, setIsVerified] = useState(false);
 	const form = useForm<BackupCodeFormValues>({
@@ -56,13 +53,9 @@ export function TwoFactorBackupCodeForm({
 				}
 				if (outcome === "redirect") return;
 				throw new Error("Invalid backup code");
-			} catch (error) {
-				const errorMessage = getTwoFactorErrorMessage(
-					error,
-					"Invalid backup code",
-				);
-				onError?.(errorMessage);
-				form.setError("code", { message: errorMessage });
+			} catch {
+				onError?.(messages.factorFailed);
+				form.setError("code", { type: "verification" });
 			}
 		});
 	};
@@ -71,7 +64,7 @@ export function TwoFactorBackupCodeForm({
 		return (
 			<div className="flex flex-col items-center justify-center space-y-2 py-4">
 				<CheckCircle2 className="h-12 w-12 text-green-500" />
-				<p className="text-lg font-semibold">Verification successful</p>
+				<p className="text-lg font-semibold">{messages.factorSuccess}</p>
 			</div>
 		);
 	}
@@ -84,22 +77,39 @@ export function TwoFactorBackupCodeForm({
 					control={form.control}
 					render={({ field, fieldState }) => (
 						<Field data-invalid={fieldState.invalid}>
-							<FieldLabel htmlFor="backup-code">Backup code</FieldLabel>
+							<FieldLabel htmlFor="backup-code">
+								{messages.backupLabel}
+							</FieldLabel>
 							<Input
 								{...field}
 								id="backup-code"
 								type="text"
-								placeholder="Enter a saved backup code"
+								placeholder={messages.backupInput}
 								autoComplete="one-time-code"
 								aria-invalid={fieldState.invalid}
 							/>
-							{fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+							{fieldState.invalid && (
+								<FieldError
+									errors={[
+										{
+											message:
+												fieldState.error?.type === "verification"
+													? messages.factorFailed
+													: messages.backupInput,
+										},
+									]}
+								/>
+							)}
 						</Field>
 					)}
 				/>
 			</FieldGroup>
 			<Button type="submit" className="w-full" disabled={loading}>
-				{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Verify"}
+				{loading ? (
+					<Loader2 className="h-4 w-4 animate-spin" />
+				) : (
+					messages.verifyFactor
+				)}
 			</Button>
 		</form>
 	);

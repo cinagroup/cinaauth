@@ -5,6 +5,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
 	Field,
@@ -16,12 +17,7 @@ import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
 import { classifyTwoFactorVerificationData } from "@/lib/two-factor-verification";
 
-const totpSchema = z.object({
-	code: z
-		.string()
-		.length(6, "TOTP code must be 6 digits.")
-		.regex(/^\d+$/, "TOTP code must be digits only."),
-});
+const totpSchema = z.object({ code: z.string().regex(/^\d{6}$/) });
 
 type TotpFormValues = z.infer<typeof totpSchema>;
 
@@ -34,6 +30,7 @@ export function TwoFactorTotpForm({
 	onSuccess,
 	onError,
 }: TwoFactorTotpFormProps) {
+	const { messages } = useI18n();
 	const [loading, startTransition] = useTransition();
 	const [isVerified, setIsVerified] = useState(false);
 
@@ -46,18 +43,22 @@ export function TwoFactorTotpForm({
 
 	const onSubmit = (data: TotpFormValues) => {
 		startTransition(async () => {
-			const res = await authClient.twoFactor.verifyTotp({
-				code: data.code,
-			});
-			const outcome = classifyTwoFactorVerificationData(res.data);
-			if (outcome === "session") {
-				setIsVerified(true);
-				onSuccess?.();
-				return;
+			try {
+				const res = await authClient.twoFactor.verifyTotp({
+					code: data.code,
+				});
+				const outcome = classifyTwoFactorVerificationData(res.data);
+				if (outcome === "session") {
+					setIsVerified(true);
+					onSuccess?.();
+					return;
+				}
+				if (outcome === "redirect") return;
+			} catch {
+				// Keep provider errors private. Show a localized challenge failure.
 			}
-			if (outcome === "redirect") return;
-			onError?.("Invalid TOTP code");
-			form.setError("code", { message: "Invalid TOTP code" });
+			onError?.(messages.factorFailed);
+			form.setError("code", { type: "verification" });
 		});
 	};
 
@@ -65,7 +66,7 @@ export function TwoFactorTotpForm({
 		return (
 			<div className="flex flex-col items-center justify-center space-y-2 py-4">
 				<CheckCircle2 className="w-12 h-12 text-green-500" />
-				<p className="text-lg font-semibold">Verification Successful</p>
+				<p className="text-lg font-semibold">{messages.factorSuccess}</p>
 			</div>
 		);
 	}
@@ -78,24 +79,39 @@ export function TwoFactorTotpForm({
 					control={form.control}
 					render={({ field, fieldState }) => (
 						<Field data-invalid={fieldState.invalid}>
-							<FieldLabel htmlFor="totp-code">TOTP Code</FieldLabel>
+							<FieldLabel htmlFor="totp-code">{messages.totpLabel}</FieldLabel>
 							<Input
 								{...field}
 								id="totp-code"
 								type="text"
 								inputMode="numeric"
 								maxLength={6}
-								placeholder="Enter 6-digit code"
+								placeholder={messages.totpInput}
 								aria-invalid={fieldState.invalid}
 								autoComplete="one-time-code"
 							/>
-							{fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+							{fieldState.invalid && (
+								<FieldError
+									errors={[
+										{
+											message:
+												fieldState.error?.type === "verification"
+													? messages.factorFailed
+													: messages.totpInput,
+										},
+									]}
+								/>
+							)}
 						</Field>
 					)}
 				/>
 			</FieldGroup>
 			<Button type="submit" className="w-full" disabled={loading}>
-				{loading ? <Loader2 size={16} className="animate-spin" /> : "Verify"}
+				{loading ? (
+					<Loader2 size={16} className="animate-spin" />
+				) : (
+					messages.verifyFactor
+				)}
 			</Button>
 		</form>
 	);

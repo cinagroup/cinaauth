@@ -65,6 +65,12 @@ const CHINESE_STATIC_ROLE_LABELS: Record<OrganizationRole, string> = {
 	member: "成员",
 };
 
+const TRADITIONAL_STATIC_ROLE_LABELS: Record<OrganizationRole, string> = {
+	owner: "所有者",
+	admin: "管理員",
+	member: "成員",
+};
+
 const ORGANIZATION_AUDIT_ACTION_LABELS: Record<string, string> = {
 	"org.create": "Organization created",
 	"org.update": "Organization updated",
@@ -107,6 +113,27 @@ const CHINESE_ORGANIZATION_AUDIT_ACTION_LABELS: Record<string, string> = {
 	"org.team_member_remove": "团队成员已移除",
 };
 
+const TRADITIONAL_ORGANIZATION_AUDIT_ACTION_LABELS: Record<string, string> = {
+	"org.create": "組織已建立",
+	"org.update": "組織已更新",
+	"org.delete": "組織已刪除",
+	"org.member_invite": "成員已邀請",
+	"org.invitation_cancel": "邀請已取消",
+	"org.invitation_accept": "邀請已接受",
+	"org.invitation_reject": "邀請已拒絕",
+	"org.member_remove": "成員已移除",
+	"org.member_role_update": "成員角色已更新",
+	"org.member_leave": "成員已退出",
+	"org.role_create": "角色已建立",
+	"org.role_update": "角色已更新",
+	"org.role_delete": "角色已刪除",
+	"org.team_create": "團隊已建立",
+	"org.team_update": "團隊已更新",
+	"org.team_delete": "團隊已刪除",
+	"org.team_member_add": "團隊成員已新增",
+	"org.team_member_remove": "團隊成員已移除",
+};
+
 const organizationDateFormatters: Record<Locale, Intl.DateTimeFormat> = {
 	en: new Intl.DateTimeFormat("en", {
 		dateStyle: "medium",
@@ -114,6 +141,11 @@ const organizationDateFormatters: Record<Locale, Intl.DateTimeFormat> = {
 		timeZone: "UTC",
 	}),
 	"zh-CN": new Intl.DateTimeFormat("zh-CN", {
+		dateStyle: "medium",
+		timeStyle: "short",
+		timeZone: "UTC",
+	}),
+	"zh-TW": new Intl.DateTimeFormat("zh-TW", {
 		dateStyle: "medium",
 		timeStyle: "short",
 		timeZone: "UTC",
@@ -185,19 +217,25 @@ export const getOrganizationRoleLabel = (role: string, locale: Locale = "en") =>
 	parseOrganizationRoles(role)
 		.map(
 			(item) =>
-				(locale === "zh-CN"
-					? CHINESE_STATIC_ROLE_LABELS[item as OrganizationRole]
-					: STATIC_ROLE_LABELS[item as OrganizationRole]) ?? toTitleCase(item),
+				(locale === "zh-TW"
+					? TRADITIONAL_STATIC_ROLE_LABELS[item as OrganizationRole]
+					: locale === "zh-CN"
+						? CHINESE_STATIC_ROLE_LABELS[item as OrganizationRole]
+						: STATIC_ROLE_LABELS[item as OrganizationRole]) ??
+				toTitleCase(item),
 		)
-		.join(" + ") || (locale === "zh-CN" ? "无角色" : "No role");
+		.join(" + ") ||
+	(locale === "zh-TW" ? "無角色" : locale === "zh-CN" ? "无角色" : "No role");
 
 export const getOrganizationAuditActionLabel = (
 	action: string,
 	locale: Locale = "en",
 ) =>
-	(locale === "zh-CN"
-		? CHINESE_ORGANIZATION_AUDIT_ACTION_LABELS[action]
-		: ORGANIZATION_AUDIT_ACTION_LABELS[action]) ??
+	(locale === "zh-TW"
+		? TRADITIONAL_ORGANIZATION_AUDIT_ACTION_LABELS[action]
+		: locale === "zh-CN"
+			? CHINESE_ORGANIZATION_AUDIT_ACTION_LABELS[action]
+			: ORGANIZATION_AUDIT_ACTION_LABELS[action]) ??
 	toTitleCase(action.replace(/^org\./, ""));
 
 export const formatOrganizationAuditActor = (
@@ -205,11 +243,14 @@ export const formatOrganizationAuditActor = (
 	currentUserId: string,
 	locale: Locale = "en",
 ) => {
-	if (!actorId) return locale === "zh-CN" ? "系统" : "System";
-	if (actorId === currentUserId) return locale === "zh-CN" ? "您" : "You";
-	return locale === "zh-CN"
-		? `成员 ${actorId.slice(-8)}`
-		: `Member ${actorId.slice(-8)}`;
+	if (!actorId)
+		return locale === "zh-TW" ? "系統" : locale === "zh-CN" ? "系统" : "System";
+	if (actorId === currentUserId) return locale !== "en" ? "您" : "You";
+	return locale === "zh-TW"
+		? `成員 ${actorId.slice(-8)}`
+		: locale === "zh-CN"
+			? `成员 ${actorId.slice(-8)}`
+			: `Member ${actorId.slice(-8)}`;
 };
 
 /** Format organization timestamps identically during SSR and hydration. */

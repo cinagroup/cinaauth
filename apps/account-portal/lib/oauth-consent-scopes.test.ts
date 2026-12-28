@@ -106,7 +106,7 @@ describe("OAuth consent shell safety", () => {
 		expect(viewSource).not.toContain("clientDetails.logo_uri");
 		expect(viewSource).toContain("getOAuthClientMonogram");
 		expect(viewSource).toContain("<AuthShell");
-		expect(viewSource).toContain("CinaSeek official application");
+		expect(viewSource).toContain("messages.officialApp");
 		expect(viewSource).not.toContain("<h1");
 		expect(viewSource).not.toContain("min-h-screen bg-ink");
 		expect(viewSource).not.toContain("ArrowUpRight");
@@ -151,8 +151,9 @@ describe("OAuth consent shell safety", () => {
 		expect(buttonSource).toContain("disabled={pendingAction !== null}");
 		expect(buttonSource).toContain("finally");
 		expect(buttonSource).toContain("throw: true");
-		expect(buttonSource).toContain("Allow and continue");
-		expect(buttonSource).toContain("Cancel and return");
+		expect(buttonSource).not.toContain("window.location");
+		expect(buttonSource).toContain("messages.allowContinue");
+		expect(buttonSource).toContain("messages.cancelReturn");
 		expect(buttonSource).not.toContain("<CardFooter");
 	});
 });

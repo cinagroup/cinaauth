@@ -3,63 +3,50 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { TwoFactorBackupCodeForm } from "@/components/forms/two-factor-backup-code-form";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardFooter,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
 import {
 	buildTwoFactorAuthPath,
 	getTwoFactorSuccessPath,
 } from "@/lib/two-factor-navigation";
 
 function BackupCodeVerificationContent() {
+	const { messages } = useI18n();
 	const params = useSearchParams();
 	const successPath = getTwoFactorSuccessPath(params);
 
 	return (
-		<main className="flex min-h-[calc(100vh-10rem)] items-center justify-center px-4">
-			<Card className="w-full max-w-[350px]">
-				<CardHeader>
-					<CardTitle>Backup code verification</CardTitle>
-					<CardDescription>
-						Enter one of the one-time codes you saved when enabling two-factor
-						authentication.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<TwoFactorBackupCodeForm
-						onSuccess={() => {
-							if (successPath) window.location.href = successPath;
-						}}
-					/>
-				</CardContent>
-				<CardFooter className="flex-wrap gap-2 text-sm text-muted-foreground">
-					<Button asChild variant="link" size="sm">
-						<Link href={buildTwoFactorAuthPath("/two-factor", params)}>
-							Use authenticator code
-						</Link>
-					</Button>
-				</CardFooter>
-			</Card>
-		</main>
+		<AuthShell
+			variant="transaction"
+			title={messages.backupTitle}
+			description={messages.backupHelp}
+		>
+			<TwoFactorBackupCodeForm
+				onSuccess={() => {
+					if (successPath) window.location.href = successPath;
+				}}
+			/>
+			<Button asChild variant="link" size="sm" className="mt-3">
+				<Link href={buildTwoFactorAuthPath("/two-factor", params)}>
+					{messages.useAuthenticator}
+				</Link>
+			</Button>
+		</AuthShell>
 	);
 }
 
 export default function Page() {
+	const { messages } = useI18n();
 	return (
 		<Suspense
 			fallback={
-				<main className="flex min-h-[calc(100vh-10rem)] items-center justify-center">
+				<div className="flex min-h-[calc(100vh-10rem)] items-center justify-center">
 					<p className="text-sm text-muted-foreground" role="status">
-						Loading two-factor verification…
+						{messages.factorLoading}
 					</p>
-				</main>
+				</div>
 			}
 		>
 			<BackupCodeVerificationContent />

@@ -161,7 +161,7 @@ describe("oauth logout", async () => {
 		expect(confirmation.response.status).toBe(200);
 		expect(confirmation.response.headers.get("cache-control")).toBe("no-store");
 		expect(confirmation.response.headers.get("content-security-policy")).toBe(
-			"default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+			"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 		);
 		expect(confirmation.body).toContain("Confirm logout");
 		const completed = await requestConfirmation({
@@ -506,10 +506,9 @@ describe("oauth logout", async () => {
 		expect(confirmation.response.status).toBe(200);
 		expect(confirmation.response.headers.get("location")).toBeNull();
 		expect(confirmation.body).toContain("data-oidc-logout-confirmation");
-		// form-action would also govern the redirect below and block it.
-		expect(
-			confirmation.response.headers.get("content-security-policy"),
-		).not.toContain("form-action");
+		expect(confirmation.response.headers.get("content-security-policy")).toBe(
+			`default-src 'none'; form-action 'self' ${rpBaseUrl}; base-uri 'none'; frame-ancestors 'none'`,
+		);
 
 		const completed = await requestConfirmation({ accept: "text/html" });
 		expect(completed.response.status).toBe(302);
@@ -600,6 +599,9 @@ describe("oauth logout", async () => {
 		expect(result.response.headers.get("location")).toBeNull();
 		expect(result.body).toContain("data-oidc-logout-confirmation");
 		expect(result.body).not.toContain("evil.example");
+		expect(
+			result.response.headers.get("content-security-policy"),
+		).not.toContain("evil.example");
 		expect(await auth.api.getSession({ headers })).not.toBeNull();
 	});
 
@@ -900,6 +902,9 @@ describe("oauth logout", async () => {
 		expect(result.body).toContain('data-oidc-logout-state="logged-out"');
 		expect(result.body).toContain("Logged out");
 		expect(result.body).not.toContain("evil.example");
+		expect(
+			result.response.headers.get("content-security-policy"),
+		).not.toContain("evil.example");
 		expect(result.body).not.toContain("attacker");
 		expect(await auth.api.getSession({ headers })).toBeNull();
 	});
@@ -1061,7 +1066,16 @@ describe("oauth logout confirmation with a custom base path", async () => {
 		const body = await response.text();
 		const confirmationURL = `${baseUrl}${basePath}/oauth2/end-session/confirm`;
 		expect(response.status).toBe(200);
-		expect(body).toContain(`action="${confirmationURL}"`);
+		const action = body.match(
+			/data-oidc-logout-confirmation action="([^"]+)"/,
+		)?.[1];
+		expect(action).toBeDefined();
+		expect(new URL(action!, baseUrl).href).toBe(confirmationURL);
+		// A portal proxy scopes the confirmation cookie and form-action to its own origin.
+		const portal = "https://accounts.example.test";
+		expect(new URL(action!, portal).href).toBe(
+			`${portal}${basePath}/oauth2/end-session/confirm`,
+		);
 
 		const cookies = parseSetCookieHeader(
 			response.headers.get("set-cookie") ?? "",

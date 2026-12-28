@@ -38,9 +38,6 @@ type EmailOtpFormProps = {
 	suppressAutomaticRedirect?: boolean;
 };
 
-const getErrorMessage = (error: unknown, fallback: string) =>
-	error instanceof Error && error.message.trim() ? error.message : fallback;
-
 export function EmailOtpForm({
 	intent = "signin",
 	onSuccess,
@@ -65,7 +62,10 @@ export function EmailOtpForm({
 	const [otp, setOtp] = useState("");
 	const [step, setStep] = useState<"email" | "otp">("email");
 	const [action, setAction] = useState<EmailOtpAction | null>(null);
-	const [errorMessage, setErrorMessage] = useState("");
+	const [errorKey, setErrorKey] = useState<
+		"unableToSendCode" | "authorizationContinueError" | "invalidCode" | null
+	>(null);
+	const errorMessage = errorKey ? messages[errorKey] : "";
 	const [verificationComplete, setVerificationComplete] = useState(false);
 	const { cooldown, isCoolingDown, resetCooldown, startCooldown } =
 		useResendCooldown();
@@ -85,7 +85,7 @@ export function EmailOtpForm({
 		}
 
 		setAction(nextAction);
-		setErrorMessage("");
+		setErrorKey(null);
 		try {
 			await authClient.emailOtp.sendVerificationOtp({
 				email: email.trim(),
@@ -103,8 +103,8 @@ export function EmailOtpForm({
 					? messages.verificationCodeResent
 					: messages.verificationCodeSent,
 			);
-		} catch (error: unknown) {
-			setErrorMessage(getErrorMessage(error, messages.unableToSendCode));
+		} catch {
+			setErrorKey("unableToSendCode");
 		} finally {
 			captcha.reset();
 			setAction(null);
@@ -113,14 +113,12 @@ export function EmailOtpForm({
 
 	const continueAfterVerification = async () => {
 		setAction("continue");
-		setErrorMessage("");
+		setErrorKey(null);
 		try {
 			await onSuccess?.();
 			toast.success(copy.successMessage);
-		} catch (error: unknown) {
-			setErrorMessage(
-				getErrorMessage(error, messages.authorizationContinueError),
-			);
+		} catch {
+			setErrorKey("authorizationContinueError");
 		} finally {
 			setAction(null);
 		}
@@ -137,7 +135,7 @@ export function EmailOtpForm({
 		if (isPending || otp.length !== 6) return;
 
 		setAction("verify");
-		setErrorMessage("");
+		setErrorKey(null);
 		let signInResponse: unknown;
 		try {
 			await authClient.signIn.emailOtp(
@@ -157,9 +155,9 @@ export function EmailOtpForm({
 					},
 				},
 			);
-		} catch (error: unknown) {
+		} catch {
 			setOtp("");
-			setErrorMessage(getErrorMessage(error, messages.invalidCode));
+			setErrorKey("invalidCode");
 			setAction(null);
 			return;
 		}
@@ -226,7 +224,7 @@ export function EmailOtpForm({
 							value={email}
 							onChange={(event) => {
 								setEmail(event.target.value);
-								setErrorMessage("");
+								setErrorKey(null);
 							}}
 							required
 							disabled={isPending}
@@ -280,7 +278,7 @@ export function EmailOtpForm({
 						value={otp}
 						onChange={(event) => {
 							setOtp(normalizeEmailOtp(event.target.value));
-							setErrorMessage("");
+							setErrorKey(null);
 						}}
 						required
 						disabled={isPending}
@@ -326,7 +324,7 @@ export function EmailOtpForm({
 					onClick={() => {
 						setStep("email");
 						setOtp("");
-						setErrorMessage("");
+						setErrorKey(null);
 						resetCooldown();
 						captcha.reset();
 					}}

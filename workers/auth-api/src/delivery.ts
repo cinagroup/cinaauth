@@ -1,5 +1,30 @@
 export type DeliveryMessage =
 	| {
+			kind: "cinashop-staff-security";
+			payload: {
+				email: string;
+				action: "approved" | "revoked";
+				clientId: "cinashop-kefu" | "cinashop-supplier" | "cinashop-admin";
+				at: number;
+			};
+	  }
+	| {
+			kind: "cinashop-security";
+			payload: {
+				email: string;
+				action:
+					| "link"
+					| "pause"
+					| "resume"
+					| "unlink"
+					| "device_revoke"
+					| "devices_revoke"
+					| "recover";
+				clientId: "cinashop-pc" | "cinashop-h5";
+				at: number;
+			};
+	  }
+	| {
 			kind: "email-otp";
 			payload: {
 				email: string;
@@ -92,6 +117,11 @@ const maskPhoneNumber = (phoneNumber: string) =>
 	phoneNumber.replace(/\d(?=\d{2})/g, "*");
 
 const deliveryTarget = (message: DeliveryMessage) => {
+	if (
+		message.kind === "cinashop-security" ||
+		message.kind === "cinashop-staff-security"
+	)
+		return undefined;
 	if ("email" in message.payload) {
 		return maskEmail(message.payload.email);
 	}
@@ -196,6 +226,15 @@ export const deliverToWebhook = async (
 	message: DeliveryMessage,
 	metadata: DeliveryMetadata = {},
 ) => {
+	if (
+		(message.kind === "cinashop-security" ||
+			message.kind === "cinashop-staff-security") &&
+		(!env.CINAAUTH_DELIVERY_SERVICE || !metadata.id)
+	) {
+		throw new Error(
+			"Security notices require private delivery and a stable event ID",
+		);
+	}
 	if (!env.CINAAUTH_DELIVERY_WEBHOOK_URL) {
 		logDelivery("warn", "cinaauth.delivery.not_configured", message);
 		throw new Error(`${message.kind} delivery webhook is not configured`);
@@ -238,6 +277,13 @@ export const deliverToWebhook = async (
 
 	if (!response.ok) {
 		throw new Error(`Delivery webhook failed with HTTP ${response.status}`);
+	}
+	if (
+		(message.kind === "cinashop-security" ||
+			message.kind === "cinashop-staff-security") &&
+		(await response.json<{ success?: boolean }>()).success !== true
+	) {
+		throw new Error("Security notice was not accepted");
 	}
 };
 
