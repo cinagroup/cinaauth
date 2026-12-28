@@ -39,9 +39,9 @@ describe("FilterBar", () => {
 			<FilterBar fields={FIELDS} onChange={onChange} searchLabel="Search…" />,
 		);
 
-		// Initial debounced fire (empty search) after mount.
+		// Mounting must not trigger a second request or reset a new selection.
 		act(() => vi.advanceTimersByTime(350));
-		onChange.mockClear();
+		expect(onChange).not.toHaveBeenCalled();
 
 		const input = screen.getByPlaceholderText("Search…");
 		fireEvent.change(input, { target: { value: "ab" } });
@@ -64,8 +64,8 @@ describe("FilterBar", () => {
 		const { rerender } = render(
 			<FilterBar fields={FIELDS} onChange={onChange} searchLabel="Search…" />,
 		);
-		act(() => vi.advanceTimersByTime(350)); // initial fire
-		onChange.mockClear();
+		act(() => vi.advanceTimersByTime(350));
+		expect(onChange).not.toHaveBeenCalled();
 
 		// Re-render with a brand-new onChange identity but unchanged field/value.
 		// The old bug reset the timer every render and fired onChange endlessly;
@@ -89,7 +89,7 @@ describe("FilterBar", () => {
 			<FilterBar fields={FIELDS} onChange={first} searchLabel="Search…" />,
 		);
 		act(() => vi.advanceTimersByTime(350));
-		first.mockClear();
+		expect(first).not.toHaveBeenCalled();
 
 		const input = screen.getByPlaceholderText("Search…");
 		fireEvent.change(input, { target: { value: "x" } });

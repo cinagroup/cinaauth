@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin, requireAdminControlPermission } from "@/lib/auth-guard";
 import { cinaauthFetch } from "@/lib/cinaauth/client";
 import { adminUpstreamResponseStatus } from "@/lib/cinaauth/upstream-response";
+import { organizationRows } from "@/lib/operational-reads";
 import { requireRecentAdminAuthentication } from "@/lib/recent-auth-guard";
 
 /**
@@ -23,6 +24,19 @@ export async function GET(request: NextRequest) {
 	const qs = new URL(request.url).searchParams.toString();
 	const cookie = request.headers.get("cookie") ?? "";
 	const res = await cinaauthFetch(`/organization/list?${qs}`, { cookie });
+	if (res.ok) {
+		try {
+			return NextResponse.json({
+				ok: true,
+				data: { organizations: organizationRows(res.data) },
+			});
+		} catch {
+			return NextResponse.json(
+				{ ok: false, error: { code: "INVALID_ORGANIZATIONS" } },
+				{ status: 502 },
+			);
+		}
+	}
 	return NextResponse.json(res, { status: adminUpstreamResponseStatus(res) });
 }
 

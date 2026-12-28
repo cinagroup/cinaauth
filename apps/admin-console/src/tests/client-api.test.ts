@@ -179,9 +179,15 @@ describe("browser helpers", () => {
 		);
 		const freshClient = await import("@/lib/client-api");
 
+		const failed = vi.fn();
 		await expect(
-			freshClient.downloadAdminCsv("/api/admin/export?kind=audit", "audit.csv"),
+			freshClient.downloadAdminCsv(
+				"/api/admin/export?kind=audit",
+				"audit.csv",
+				failed,
+			),
 		).resolves.toBe(false);
+		expect(failed).toHaveBeenCalledWith(403, undefined, true);
 		expect(assign).toHaveBeenCalledWith(
 			"/api/auth/oidc/login?mode=step-up&callbackURL=%2Faudit%3Fcategory%3Dadmin",
 		);

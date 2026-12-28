@@ -3,12 +3,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
-import { Download, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ExportButton } from "@/components/admin-feedback";
 import { DataTable } from "@/components/data-table/data-table";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -18,14 +18,17 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { useAdminSession } from "@/hooks/use-admin-session";
+import { maskAuditIp } from "@/lib/audit-ip";
 import {
 	buildAuditExportPath,
 	buildAuditListPath,
 	resolveAuditFilters,
 } from "@/lib/audit-query";
 import type { AuditLogDTO } from "@/lib/cinaauth/dto";
-import { downloadAdminCsv, fetchAdminJson } from "@/lib/client-api";
+import { fetchAdminJson } from "@/lib/client-api";
 import { useI18n } from "@/lib/i18n/i18n-context";
+import { readAuditList, storeList } from "@/lib/list-state";
 
 const CATEGORIES = [
 	"user",
@@ -46,6 +49,24 @@ export default function AuditPage() {
 	const [dateRange, setDateRange] = useState("all");
 	const [search, setSearch] = useState("");
 	const [offset, setOffset] = useState(0);
+	const { data: session } = useAdminSession();
+	const owner = session?.userId;
+	const [ready, setReady] = useState(false);
+	useEffect(() => {
+		const saved = readAuditList(owner, CATEGORIES);
+		if (saved) {
+			setCategory(saved.category);
+			setDateRange(saved.dateRange);
+			setSearch(saved.search);
+			setResult(saved.result);
+			setOffset(saved.offset);
+		}
+		setReady(true);
+	}, [owner]);
+	useEffect(() => {
+		if (ready && owner)
+			storeList({ owner, category, result, dateRange, search, offset });
+	}, [ready, owner, category, result, dateRange, search, offset]);
 	const auditFilters = useMemo(
 		() => resolveAuditFilters({ category, result, dateRange }),
 		[category, dateRange, result],
@@ -55,7 +76,8 @@ export default function AuditPage() {
 	// purely client-side filter over the already-fetched page, so keeping it
 	// out of the key means typing filters instantly without re-hitting the API
 	// on every keystroke.
-	const { data, isFetching, isError, refetch } = useQuery({
+	const { data, isFetching, isError, error, refetch } = useQuery({
+		enabled: ready,
 		queryKey: ["audit", auditFilters, offset],
 		queryFn: async () => {
 			const d = await fetchAdminJson<{
@@ -96,16 +118,8 @@ export default function AuditPage() {
 				accessorKey: "actorIp",
 				header: t("audit.col.ip"),
 				cell: ({ row }) => {
-					const ip = row.original.actorIp;
+					const ip = maskAuditIp(row.original.actorIp);
 					if (!ip) return "—";
-					// Mask last two octets for privacy: 1.2.3.4 → 1.2.x.x
-					const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
-					if (v4)
-						return (
-							<span className="font-mono text-[12px] text-mute">
-								{v4[1]}.{v4[2]}.x.x
-							</span>
-						);
 					return <span className="font-mono text-[12px] text-mute">{ip}</span>;
 				},
 			},
@@ -134,14 +148,7 @@ export default function AuditPage() {
 	return (
 		<div>
 			<PageHeader title={t("audit.title")}>
-				<Button
-					variant="secondary"
-					size="sm"
-					onClick={() => void downloadAdminCsv(exportHref, "audit.csv")}
-				>
-					<Download size={15} />
-					{t("audit.export")}
-				</Button>
+				<ExportButton kind="audit" href={exportHref} disabled={!ready} />
 			</PageHeader>
 			<div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[160px_160px_140px_minmax(220px,1fr)]">
 				<Select
@@ -218,17 +225,23 @@ export default function AuditPage() {
 						aria-label={t("audit.filter.search")}
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
-						placeholder={t("common.search")}
+						placeholder={t("audit.localSearch")}
 						className="pl-9"
 					/>
 				</div>
 			</div>
+			<p className="text-sm text-mute mb-3" role="status">
+				{t("audit.scope", { count: rows.length, total })}
+			</p>
 			<DataTable
+				error={error}
 				table={table}
 				rowClassName={(r) =>
 					r.result === "failure" ? "bg-error-soft" : undefined
 				}
-				emptyLabel={t("audit.empty")}
+				emptyLabel={t(
+					search.trim() && total > 0 ? "audit.pageEmpty" : "audit.empty",
+				)}
 				isLoading={isFetching && !data}
 				isError={isError}
 				onRetry={() => void refetch()}

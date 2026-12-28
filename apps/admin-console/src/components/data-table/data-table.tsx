@@ -4,6 +4,7 @@ import type { Table } from "@tanstack/react-table";
 import { flexRender } from "@tanstack/react-table";
 import { AlertCircle, Inbox } from "lucide-react";
 import type { MouseEvent } from "react";
+import { RequestFeedback } from "@/components/admin-feedback";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
@@ -25,6 +26,7 @@ export function DataTable<T>({
 	isLoading = false,
 	isError = false,
 	onRetry,
+	error,
 }: {
 	table: Table<T>;
 	rowClassName?: (row: T) => string | undefined;
@@ -32,6 +34,7 @@ export function DataTable<T>({
 	onRowClick?: (row: T) => void;
 	isLoading?: boolean;
 	isError?: boolean;
+	error?: unknown;
 	onRetry?: () => void;
 }) {
 	const { t } = useI18n();
@@ -95,7 +98,14 @@ export function DataTable<T>({
 									className="flex flex-col items-center gap-3 text-[14px] leading-5 text-body"
 								>
 									<AlertCircle size={20} className="text-error" aria-hidden />
-									<span>{t("error.generic.message")}</span>
+									<RequestFeedback
+										seconds={(error as { retryAfter?: number })?.retryAfter}
+										status={
+											error instanceof TypeError
+												? 0
+												: ((error as { status?: number })?.status ?? 500)
+										}
+									/>
 									{onRetry && (
 										<Button variant="secondary" size="sm" onClick={onRetry}>
 											{t("error.retry")}

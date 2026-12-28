@@ -705,3 +705,236 @@ describe("audit-log hooks.after capture", () => {
 		expect(row).not.toBeNull();
 	});
 });
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/apps/admin-console/src/app/(admin)/users/[id]/tabs/login-trail.tsx */
+describe("verified audit subjects", () => {
+	it("attributes login to the issued session only, never to a failed email claim", async () => {
+		const { auth, signInWithTestUser } = await getTestInstance({
+			plugins: [auditLog()],
+		});
+		const { user } = await signInWithTestUser();
+		const password = crypto.randomUUID();
+		const { user: second } = await auth.api.signUpEmail({
+			body: { name: "Second", email: "second@example.org", password },
+		});
+		await auth.api.signInEmail({ body: { email: second.email, password } });
+		await expect(
+			auth.api.signInEmail({
+				body: { email: second.email, password: "not-correct" },
+			}),
+		).rejects.toThrow();
+		const ctx = await auth.$context;
+		const results = await ctx.adapter.findMany({
+			model: "auditLog",
+			where: [{ field: "action", value: "user.login" }],
+		});
+		expect(results).toHaveLength(3);
+		for (const id of [user.id, second.id])
+			expect(results).toContainEqual(
+				expect.objectContaining({
+					actorId: id,
+					targetType: "user",
+					targetId: id,
+					result: "success",
+				}),
+			);
+		expect(results).toContainEqual(
+			expect.objectContaining({
+				result: "failure",
+				targetId: null,
+				actorId: null,
+			}),
+		);
+	});
+	it("never reports a rejected update as a successful action against the supplied target", async () => {
+		const { auth, signInWithTestUser } = await getTestInstance({
+			plugins: [admin(), auditLog()],
+		});
+		const { headers } = await signInWithTestUser();
+		await expect(
+			auth.api.adminUpdateUser({
+				headers,
+				body: { userId: "other", data: { name: "No" } },
+			}),
+		).rejects.toMatchObject({ status: "FORBIDDEN" });
+		const ctx = await auth.$context;
+		const events = await ctx.adapter.findMany({
+			model: "auditLog",
+			where: [{ field: "action", value: "admin.user_update" }],
+		});
+		expect(events).toHaveLength(1);
+		expect(events[0]).toMatchObject({ result: "failure", targetId: null });
+	});
+	it("indexes admin actions under both actor and affected user, never under an unrelated user", async () => {
+		const { auth, signInWithTestUser } = await getTestInstance({
+			plugins: [admin(), auditLog()],
+		});
+		const ctx = await auth.$context;
+		const { user } = await signInWithTestUser();
+		await ctx.internalAdapter.updateUser(user.id, { role: "admin" });
+		const { headers } = await signInWithTestUser();
+		const target = await ctx.internalAdapter.createUser(
+			{ name: "Target", email: "target@example.org", emailVerified: true },
+			{ method: "admin" },
+		);
+		await auth.api.adminUpdateUser({
+			headers,
+			body: { userId: target.id, data: { name: "Updated" } },
+		});
+		await auth.api.resetTwoFactor({ headers, body: { userId: target.id } });
+		await auth.api.banUser({ headers, body: { userId: target.id } });
+		await auth.api.unbanUser({ headers, body: { userId: target.id } });
+		await auth.api.removeUser({ headers, body: { userId: target.id } });
+		const { rows } = await auth.api.listAudit({
+			headers,
+			query: { targetId: target.id, category: "admin" },
+		});
+		expect(rows.map((r) => r.action).sort()).toEqual([
+			"admin.user_ban",
+			"admin.user_delete",
+			"admin.user_reset_2fa",
+			"admin.user_unban",
+			"admin.user_update",
+		]);
+		const byActor = await auth.api.listAudit({
+			headers,
+			query: { actorId: user.id, category: "admin" },
+		});
+		for (const row of rows) {
+			expect(row).toMatchObject({
+				targetType: "user",
+				targetId: target.id,
+				actorId: user.id,
+				result: "success",
+				metadata: null,
+			});
+			expect(byActor.rows.map((r) => r.id)).toContain(row.id);
+		}
+		expect(
+			(
+				await auth.api.listAudit({
+					headers,
+					query: { targetId: "other", category: "admin" },
+				})
+			).total,
+		).toBe(0);
+	});
+});
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/api/routes/callback.ts */
+describe("provider login audit completion", () => {
+	it.each([
+		"/sso/callback",
+		"/admin-oidc/session",
+		"/oauth2/callback/:providerId",
+	])("records only the new identity on %s", async (path) => {
+		const { createAuthEndpoint } = await import("@cinaauth/core/api");
+		const { setSessionCookie } = await import("../../cookies");
+		const { auth, signInWithTestUser } = await getTestInstance({
+			plugins: [
+				{
+					id: "test-provider",
+					endpoints: {
+						testCallback: createAuthEndpoint(
+							path,
+							{ method: "POST" },
+							async (ctx) => {
+								const user =
+									await ctx.context.internalAdapter.findUserByEmail(
+										"test@test.com",
+									);
+								if (!user) throw new Error("missing test subject");
+								if (ctx.headers?.get("x-test-state") === "pending")
+									return ctx.json({ redirect: true });
+								const session = await ctx.context.internalAdapter.createSession(
+									user.user.id,
+								);
+								await setSessionCookie(ctx, { user: user.user, session });
+								if (path.includes("callback"))
+									throw ctx.redirect("http://localhost:3000");
+								return ctx.json({ ok: true });
+							},
+						),
+					},
+				},
+				auditLog(),
+			],
+		});
+		const { user } = await signInWithTestUser();
+		const ctx = await auth.$context;
+		const rows = () =>
+			ctx.adapter.findMany({
+				model: "auditLog",
+				where: [
+					{ field: "action", value: "user.login" },
+					{ field: "targetId", value: user.id },
+				],
+			});
+		expect(await rows()).toHaveLength(1);
+		const callback = (state: string) =>
+			auth.api.testCallback({
+				headers: new Headers({ "x-test-state": state }),
+				asResponse: true,
+				params: { providerId: "test" },
+			});
+		expect((await callback("pending")).status).toBe(200);
+		expect(await rows()).toHaveLength(1);
+		expect((await callback("complete")).status).toBe(
+			path.includes("callback") ? 302 : 200,
+		);
+		expect(await rows()).toHaveLength(2);
+	});
+});
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/docs/content/docs/plugins/audit-log.mdx */
+it.each([99999, 100000, 100001])(
+	"reports the audit export boundary at %i rows",
+	async (total) => {
+		const { auth, signInWithTestUser } = await getTestInstance({
+			plugins: [admin(), auditLog({ allowedRoles: ["user"] })],
+		});
+		const { headers } = await signInWithTestUser();
+		const ctx = await auth.$context;
+		const original = ctx.adapter.findMany.bind(ctx.adapter);
+		const count = vi.spyOn(ctx.adapter, "count").mockResolvedValue(total);
+		const spy = vi
+			.spyOn(ctx.adapter, "findMany")
+			.mockImplementation(async (args) => {
+				if (args.model !== "auditLog") return original(args);
+				const start = Number(
+					args.where?.find((w) => w.field === "id")?.value ?? 0,
+				);
+				return Array.from(
+					{ length: Math.min(total - start, args.limit ?? 0) },
+					(_, i) => ({ id: String(start + i + 1), timestamp: "2026-12-01" }),
+				);
+			});
+		try {
+			const res = await auth.api.exportAudit({
+				headers,
+				query: {},
+				asResponse: true,
+			});
+			expect(
+				spy.mock.calls
+					.filter(([args]) => args.model === "auditLog")
+					.every(([args]) => Number(args.limit) <= 2000),
+			).toBe(true);
+			if (total > 100000) {
+				expect(spy.mock.calls.some(([args]) => args.model === "auditLog")).toBe(
+					false,
+				);
+				expect(res.status).toBe(413);
+				expect(await res.json()).toMatchObject({
+					code: "EXPORT_LIMIT_EXCEEDED",
+				});
+			} else {
+				expect(res.status).toBe(200);
+				expect(new Set((await res.text()).split("\n")).size).toBe(total + 1);
+			}
+		} finally {
+			count.mockRestore();
+			spy.mockRestore();
+		}
+	},
+);

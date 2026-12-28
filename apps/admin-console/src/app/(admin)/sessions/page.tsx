@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import Link from "next/link";
@@ -19,6 +19,7 @@ import { useI18n } from "@/lib/i18n/i18n-context";
 const PAGE_SIZE = 50;
 
 type AdminSessionRow = SessionDTO & {
+	isCurrent?: boolean;
 	impersonatedBy?: string | null;
 };
 
@@ -29,6 +30,7 @@ type SessionInventory = {
 
 export default function SessionsPage() {
 	const { t } = useI18n();
+	const qc = useQueryClient();
 	const [offset, setOffset] = useState(0);
 	const { data, isFetching, isError, refetch } = useQuery({
 		queryKey: ["sessions", "platform", offset],
@@ -52,14 +54,17 @@ export default function SessionsPage() {
 					body: JSON.stringify({ sessionId }),
 				});
 				toast.success(t("sessions.revoked"));
-				await refetch();
+				await Promise.all([
+					refetch(),
+					qc.invalidateQueries({ queryKey: ["stats-overview"] }),
+				]);
 				return true;
 			} catch {
 				toast.error(t("toast.actionFailed"));
 				return false;
 			}
 		},
-		[refetch, t],
+		[refetch, t, qc],
 	);
 
 	const sessions = data?.sessions ?? [];
@@ -114,8 +119,36 @@ export default function SessionsPage() {
 							description={t("sessions.revokeConfirm")}
 							confirmText={t("sessions.revokeAction")}
 							danger
+							key={row.original.id}
 							onConfirm={() => revoke(row.original.id)}
-						/>
+						>
+							<dl className="space-y-2 break-all text-sm">
+								{[
+									[t("sessions.col.userId"), row.original.userId],
+									[t("sessions.col.device"), row.original.userAgent ?? "—"],
+									[
+										t("sessions.col.createdAt"),
+										new Date(row.original.createdAt).toLocaleString(),
+									],
+									[
+										t("sessions.current"),
+										row.original.isCurrent == null
+											? "—"
+											: t(
+													row.original.isCurrent
+														? "sessions.yes"
+														: "sessions.no",
+												),
+									],
+									[t("sessions.id"), row.original.id],
+								].map(([label, value]) => (
+									<div key={label}>
+										<dt className="text-mute">{label}</dt>
+										<dd>{value}</dd>
+									</div>
+								))}
+							</dl>
+						</ConfirmDialog>
 					</RoleGuard>
 				),
 			},

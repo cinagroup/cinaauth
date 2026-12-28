@@ -1,8 +1,12 @@
 import { hasAdminControlPermission } from "@cinaauth/auth-web-contract";
 import type { NextRequest } from "next/server";
+import { maskAuditIp } from "@/lib/audit-ip";
 import { cinaauthFetch } from "@/lib/cinaauth/client";
 import { resolveAdminSession } from "@/lib/cinaauth/session";
-import { adminUpstreamResponseStatus } from "@/lib/cinaauth/upstream-response";
+import {
+	adminResponseHeaders,
+	adminUpstreamResponseStatus,
+} from "@/lib/cinaauth/upstream-response";
 import { requireRecentAdminAuthentication } from "@/lib/recent-auth-guard";
 
 type ExportKind = "audit" | "users";
@@ -15,27 +19,24 @@ const esc = (v: unknown): string => {
 	return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-/**
- * Mask an IP address for privacy: keeps the first two octets (IPv4) or
- * first two groups (IPv6), replaces the rest with "x".
- *   "1.2.3.4"     → "1.2.x.x"
- *   "::1"          → "::x"
- *   "2001:db8::1" → "2001:db8::x"
- * Returns the original value if it doesn't look like an IP.
- */
-function maskIp(ip: string | null | undefined): string {
-	if (!ip) return "";
-	// IPv4: a.b.c.d → a.b.x.x
-	const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
-	if (v4) return `${v4[1]}.${v4[2]}.x.x`;
-	// IPv6: keep first two groups
-	const v6 = ip.match(/^([0-9a-fA-F:]+?:[0-9a-fA-F]+?):/);
-	if (v6 && ip.includes(":")) return `${v6[1]}::x`;
-	return ip; // not an IP, return as-is
-}
-
-const parseCsvRows = (csv: string): string[][] => {
-	const rows: string[][] = [];
+/** Validate and mask each row before retaining the serialized CSV line. */
+function maskIpsInCsv(csv: string): string | null {
+	const lines: string[] = [];
+	let width = 0,
+		ipCol = -1;
+	function append(row: string[]) {
+		if (!lines.length) {
+			width = row.length;
+			ipCol = row.indexOf("actorIp");
+			if (width < 2 || ipCol < 0 || row.lastIndexOf("actorIp") !== ipCol)
+				return false;
+		} else {
+			if (row.length !== width) return false;
+			row[ipCol] = maskAuditIp(row[ipCol]);
+		}
+		lines.push(row.map(esc).join(","));
+		return true;
+	}
 	let row: string[] = [];
 	let field = "";
 	let quoted = false;
@@ -47,6 +48,11 @@ const parseCsvRows = (csv: string): string[][] => {
 				field += '"';
 				index += 1;
 			} else if (character === '"') {
+				if (
+					csv[index + 1] !== undefined &&
+					![",", "\n", "\r"].includes(csv[index + 1])
+				)
+					return null;
 				quoted = false;
 			} else {
 				field += character;
@@ -62,7 +68,7 @@ const parseCsvRows = (csv: string): string[][] => {
 		} else if (character === "\n" || character === "\r") {
 			if (character === "\r" && csv[index + 1] === "\n") index += 1;
 			row.push(field);
-			rows.push(row);
+			if (!append(row)) return null;
 			row = [];
 			field = "";
 		} else {
@@ -70,26 +76,12 @@ const parseCsvRows = (csv: string): string[][] => {
 		}
 	}
 
+	if (quoted) return null;
 	if (field.length > 0 || row.length > 0) {
 		row.push(field);
-		rows.push(row);
+		if (!append(row)) return null;
 	}
-	return rows;
-};
-
-/** Mask IPs without losing RFC 4180 quoting in the Auth Worker CSV. */
-function maskIpsInCsv(csv: string): string {
-	const rows = parseCsvRows(csv);
-	if (rows.length < 2) return csv;
-	const ipCol = rows[0].findIndex((field) =>
-		field.trim().toLowerCase().includes("ip"),
-	);
-	if (ipCol < 0) return csv;
-
-	for (const row of rows.slice(1)) {
-		if (row[ipCol]) row[ipCol] = maskIp(row[ipCol]);
-	}
-	return rows.map((row) => row.map(esc).join(",")).join("\n");
+	return lines.length ? lines.join("\n") : null;
 }
 
 const createAuditedCsvResponse = async ({
@@ -118,10 +110,10 @@ const createAuditedCsvResponse = async ({
 		});
 		if (!audit.ok) {
 			const status = adminUpstreamResponseStatus(audit);
-			if (status === 401 || status === 403) {
+			if (status !== 502) {
 				return Response.json(audit, {
 					status,
-					headers: { "cache-control": "no-store" },
+					headers: adminResponseHeaders(audit),
 				});
 			}
 			return new Response("audit unavailable", {
@@ -150,10 +142,12 @@ const createAuditedCsvResponse = async ({
  */
 export async function GET(request: NextRequest) {
 	const session = await resolveAdminSession(request);
-	if (
-		!session ||
-		!hasAdminControlPermission(session.role, "security.audit.export")
-	) {
+	if (!session)
+		return new Response("unauthorized", {
+			status: 401,
+			headers: { "cache-control": "no-store" },
+		});
+	if (!hasAdminControlPermission(session.role, "security.audit.export")) {
 		return new Response("forbidden", { status: 403 });
 	}
 	try {
@@ -167,41 +161,71 @@ export async function GET(request: NextRequest) {
 
 	if (kind === "audit") {
 		const res = await cinaauthFetch<string>(`/audit/export?${searchParams}`, {
+			responseType: "csv",
 			cookie,
 		});
 		// Fail loudly: a silent empty CSV reads as "no audit rows", which is a
 		// dangerous conclusion to hand an auditor when the upstream call failed.
 		if (!res.ok || typeof res.data !== "string") {
 			const status = adminUpstreamResponseStatus(res);
-			if (status === 401 || status === 403) {
+			if (status !== 502) {
 				return Response.json(res, {
 					status,
-					headers: { "cache-control": "no-store" },
+					headers: adminResponseHeaders(res),
 				});
 			}
-			return new Response("upstream error", { status: 502 });
+			return new Response("upstream error", {
+				status: 502,
+				headers: { "cache-control": "no-store" },
+			});
 		}
 		// Mask IP addresses in the exported CSV for privacy.
 		const csv = maskIpsInCsv(res.data);
+		if (csv === null)
+			return new Response("invalid CSV", {
+				status: 502,
+				headers: { "cache-control": "no-store" },
+			});
 		return createAuditedCsvResponse({ csv, kind: "audit", cookie });
 	}
 
 	// users
-	const res = await cinaauthFetch<{ users: Record<string, unknown>[] }>(
-		`/admin/list-users?${searchParams}&limit=10000`,
-		{ cookie },
-	);
+	searchParams.set("limit", "10001");
+	searchParams.set("offset", "0");
+	const res = await cinaauthFetch<{
+		users: Record<string, unknown>[];
+		total: number;
+	}>(`/admin/list-users?${searchParams}`, { cookie });
 	if (!res.ok) {
 		const status = adminUpstreamResponseStatus(res);
-		if (status === 401 || status === 403) {
-			return Response.json(res, {
-				status,
-				headers: { "cache-control": "no-store" },
-			});
+		if (status !== 502) {
+			return Response.json(res, { status, headers: adminResponseHeaders(res) });
 		}
-		return new Response("upstream error", { status: 502 });
+		return new Response("upstream error", {
+			status: 502,
+			headers: { "cache-control": "no-store" },
+		});
 	}
-	if (!res.data) return new Response("upstream error", { status: 502 });
+	if (!Array.isArray(res.data?.users))
+		return new Response("upstream error", {
+			status: 502,
+			headers: { "cache-control": "no-store" },
+		});
+	const { users, total } = res.data;
+	if (total > 10000 || users.length > 10000)
+		return Response.json(
+			{ ok: false, error: { code: "EXPORT_LIMIT_EXCEEDED" } },
+			{ status: 413, headers: { "cache-control": "no-store" } },
+		);
+	if (
+		total !== users.length ||
+		users.some((u) => !u.id) ||
+		new Set(users.map((u) => u.id)).size !== users.length
+	)
+		return new Response("Incomplete export", {
+			status: 502,
+			headers: { "cache-control": "no-store" },
+		});
 	const cols = ["id", "email", "name", "role", "banned", "createdAt"];
 	const lines = [
 		cols.join(","),

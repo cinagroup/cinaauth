@@ -167,6 +167,10 @@ The `listUsers` function supports filter operators including `eq`, `contains`, `
 
 #### Pagination
 
+A failed user list or count returns HTTP 503 with `USER_LIST_UNAVAILABLE`.
+Wallet searches that match more than 1000 addresses return HTTP 413 with
+`EXPORT_LIMIT_EXCEEDED`. Narrow the search and retry.
+
 The `listUsers` function supports pagination by returning metadata alongside the user list. The response includes the following fields:
 
 ```ts
@@ -447,12 +451,15 @@ GET /admin/stats/overview
 ```
 
 Returns `{ totalUsers, newUsers30d, activeSessions, organizationCount,
-bannedCount, usersWithout2FA, loginChannels }`. `loginChannels` counts linked
+bannedCount, usersWithout2FA, loginChannels, unavailableSources }`. `loginChannels` counts linked
 accounts by provider: credentials are exposed as `emailPassword`, and every
 configured provider ID (for example `google`, `github`, `siwe`, or a custom
 OAuth provider ID) is included dynamically.
-Counts that depend on an optional plugin (e.g. `organization`) gracefully
-return 0 when that plugin is absent. Requires `stats:read`.
+Active sessions have `expiresAt` strictly after the observation time.
+The signup count covers today and the preceding 29 UTC calendar days.
+An absent optional plugin keeps its numeric fallback of 0 and appears in
+`unavailableSources` as `organization` or `two-factor`. Database failures
+fail the request. Requires `stats:read`.
 
 ### Stats Signups
 
@@ -462,7 +469,7 @@ return 0 when that plugin is absent. Requires `stats:read`.
 GET /admin/stats/signups?range=7d|30d
 ```
 
-Returns `{ range, data: [{ date, count }] }` — one bucket per day in the window
+Returns `{ range, data: [{ date, count }] }` — one bucket per UTC calendar day through today
 (pre-seeded with 0 so the chart has no gaps). Requires `stats:read`.
 
 ### Stats Security Today
@@ -473,8 +480,11 @@ Returns `{ range, data: [{ date, count }] }` — one bucket per day in the windo
 GET /admin/stats/security-today
 ```
 
-Returns `{ failedLoginsToday, otpRequestsToday, geoAnomalyCount }` from the
-audit log (0 when the audit-log plugin is not installed). Requires `stats:read`.
+Returns `{ failedLoginsToday, otpRequestsToday, geoAnomalyCount, unavailableSources }`
+for the interval from UTC midnight through the observation time.
+An absent audit plugin produces zeroes with `unavailableSources: ["audit-log"]`.
+An installed plugin with no matching events returns an empty array for
+`unavailableSources`. Database errors fail the request. Requires `stats:read`.
 
 ### List All Sessions
 
@@ -487,8 +497,10 @@ GET /admin/list-all-sessions?limit=50&offset=0&activeOnly=true&userId=
 Returns a paginated platform-wide session inventory as
 `{ sessions, total, limit, offset }`. Session rows contain the non-secret
 database ID, user ID, timestamps, IP address, user agent, and impersonation
-metadata; bearer session tokens are never returned. `userId` is optional and
-`activeOnly` defaults to `true`. Requires `session:list`.
+metadata. Each row includes `isCurrent` to identify the calling session.
+Bearer session tokens are never returned. `userId` is optional and
+`activeOnly` defaults to `true`, excluding sessions that expire at or
+before the observation time. Requires `session:list`.
 
 ### Revoke a Session by ID
 

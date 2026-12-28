@@ -26,9 +26,9 @@ const eq = (field: string, value: string): CleanedWhere => ({
 	mode: "sensitive",
 });
 
-const gte = (field: string, value: Date): CleanedWhere => ({
+const gt = (field: string, value: Date): CleanedWhere => ({
 	field,
-	operator: "gte",
+	operator: "gt",
 	value,
 	connector: "AND",
 	mode: "sensitive",
@@ -96,7 +96,7 @@ export const listAllSessions = (opts: AdminOptions) =>
 			const where: CleanedWhere[] = [];
 			if (ctx.query?.userId) where.push(eq("userId", ctx.query.userId));
 			if (ctx.query?.activeOnly !== "false") {
-				where.push(gte("expiresAt", new Date()));
+				where.push(gt("expiresAt", new Date()));
 			}
 
 			const [sessions, total] = await Promise.all([
@@ -133,6 +133,7 @@ export const listAllSessions = (opts: AdminOptions) =>
 			return ctx.json({
 				sessions: sessions.map((session) => ({
 					id: session.id,
+					isCurrent: session.id === ctx.context.session.session.id,
 					userId: session.userId,
 					createdAt: session.createdAt,
 					expiresAt: session.expiresAt,

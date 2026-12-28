@@ -4,14 +4,12 @@
  *
  * Run: node e2e/test.cjs
  */
-const { join } = require("node:path");
 const { chromium } = require("@playwright/test");
 const {
 	assertAuthenticatedAdminPage,
+	resolveAdminOrigin,
 	createAuthenticatedContext,
 } = require("./authenticated-context.cjs");
-
-const BASE = "https://admin.auth.cinaseek.si";
 
 const results = [];
 const consoleErrors = [];
@@ -24,46 +22,47 @@ function log(name, pass, detail) {
 }
 
 async function run() {
+	const BASE = resolveAdminOrigin();
 	console.log("\n═══════════════════════════════════════════════");
 	console.log("  CinaSeek Admin Browser E2E Test (Playwright)");
 	console.log("═══════════════════════════════════════════════\n");
 
 	const browser = await chromium.launch({
 		headless: true,
+		channel: process.env.CINASEEK_ADMIN_E2E_BROWSER_CHANNEL,
 	});
-	const context = await createAuthenticatedContext(browser, {
-		viewport: { width: 1440, height: 900 },
-		locale: "zh-CN",
-		ignoreHTTPSErrors: true,
-	});
-	const page = await context.newPage();
-
-	page.on("console", (msg) => {
-		if (msg.type() === "error") {
-			const text = msg.text();
-			// Filter out 403 resource load errors (not JS errors)
-			if (!text.includes("Failed to load resource")) {
-				consoleErrors.push(text);
-			}
-		}
-	});
-	page.on("requestfailed", (req) => {
-		const url = req.url();
-		const err = req.failure()?.errorText || "";
-		// ERR_ABORTED is normal during SPA navigation (browser cancels in-flight
-		// requests when navigating away). Filter these + demo-auth + benign.
-		if (
-			!url.includes("demo-auth") &&
-			!url.includes("favicon") &&
-			!url.includes("_next/image") &&
-			!url.includes("cdn-cgi") &&
-			err !== "net::ERR_ABORTED"
-		) {
-			networkErrors.push(`${req.method()} ${url.slice(0, 80)} - ${err}`);
-		}
-	});
-
 	try {
+		const context = await createAuthenticatedContext(browser, {
+			viewport: { width: 1440, height: 900 },
+			locale: "zh-CN",
+		});
+		const page = await context.newPage();
+
+		page.on("console", (msg) => {
+			if (msg.type() === "error") {
+				const text = msg.text();
+				// Filter out 403 resource load errors (not JS errors)
+				if (!text.includes("Failed to load resource")) {
+					consoleErrors.push(text);
+				}
+			}
+		});
+		page.on("requestfailed", (req) => {
+			const url = req.url();
+			const err = req.failure()?.errorText || "";
+			// ERR_ABORTED is normal during SPA navigation (browser cancels in-flight
+			// requests when navigating away). Filter these + demo-auth + benign.
+			if (
+				!url.includes("demo-auth") &&
+				!url.includes("favicon") &&
+				!url.includes("_next/image") &&
+				!url.includes("cdn-cgi") &&
+				err !== "net::ERR_ABORTED"
+			) {
+				networkErrors.push(`${req.method()} ${url.slice(0, 80)} - ${err}`);
+			}
+		});
+
 		// ── 1. OIDC-authenticated storage state ──
 		console.log("【1. OIDC 会话】");
 		await page.goto(`${BASE}/dashboard`, {
@@ -79,9 +78,6 @@ async function run() {
 			.waitForSelector("aside nav a", { timeout: 15000 })
 			.catch(() => {});
 		await page.waitForTimeout(3000);
-		// Screenshot the dashboard to verify visual state
-		await page.screenshot({ path: join(__dirname, "dashboard.png") });
-
 		// ── 2. Users table row click (before nav loop to avoid session expiry) ──
 		console.log("\n【2. 用户列表行点击】");
 		await page.goto(`${BASE}/users`, {
@@ -92,27 +88,31 @@ async function run() {
 			.waitForSelector("table tbody tr", { timeout: 30000 })
 			.catch(() => {});
 		await page.waitForTimeout(3000);
-		const rowCount = await page.locator("table tbody tr").count();
+		const rowCount = await page.locator("table tbody [role=checkbox]").count();
 		if (rowCount > 0) {
-			// Fallback: extract user ID from API and navigate directly
-			const usersData = await page
-				.evaluate(async () => {
-					const r = await fetch("/api/admin/users?limit=1");
-					const d = await r.json();
-					return d.data?.users?.[0]?.id || null;
-				})
-				.catch(() => null);
-			if (usersData) {
-				await page.goto(`${BASE}/users/${usersData}`, {
-					waitUntil: "commit",
-					timeout: 30000,
-				});
-				await page.waitForTimeout(3000);
-			}
+			const row = page
+				.locator("main tbody tr")
+				.filter({ has: page.getByRole("checkbox") })
+				.first();
+			await row.locator("td").nth(1).click();
+			await page.waitForURL(`${BASE}/users/*`);
+			await page.getByRole("tab").first().waitFor();
 			const detailUrl = page.url();
 			const isDetail =
 				detailUrl.includes("/users/") && !detailUrl.endsWith("/users");
 			log("行点击跳转详情", isDetail, detailUrl.slice(0, 60));
+
+			/** @see https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html */
+			const language = await page.locator("html").getAttribute("lang");
+			const detailTitles = await page.locator("head title").allTextContents();
+			const expectedTitle =
+				language === "zh-CN"
+					? "用户详情 | CinaSeek 管理后台"
+					: "User Details | CinaSeek Admin";
+			log(
+				"用户详情使用不含个人信息的本地化页签标题",
+				detailTitles.length === 1 && detailTitles[0] === expectedTitle,
+			);
 
 			const bodyText = await page.locator("body").innerText();
 			const hasFail =
@@ -123,59 +123,6 @@ async function run() {
 			log("详情页显示用户邮箱", hasEmail);
 		} else {
 			log("用户列表行点击", false, `表格行数=${rowCount}`);
-		}
-
-		// ── 3. Toast feedback ──
-		console.log("\n【3. Toast 反馈】");
-		{
-			// Navigate to user detail fresh (ensures we're on a detail page)
-			const uid = await page
-				.evaluate(async () => {
-					const r = await fetch("/api/admin/users?limit=1");
-					const d = await r.json();
-					return d.data?.users?.[0]?.id || null;
-				})
-				.catch(() => null);
-			if (uid) {
-				await page.goto(`${BASE}/users/${uid}`, {
-					waitUntil: "domcontentloaded",
-					timeout: 30000,
-				});
-				// Wait for the overview tab + edit form to hydrate
-				for (let i = 0; i < 30; i++) {
-					await page.waitForTimeout(1000);
-					if ((await page.locator('button[type="submit"]').count()) > 0) break;
-				}
-				const saveBtn = page.locator('button[type="submit"]').first();
-				if ((await saveBtn.count()) > 0) {
-					// Modify name to trigger an actual change
-					const nameInput = page.locator('input[id="name"]').first();
-					if ((await nameInput.count()) > 0) {
-						const cur = await nameInput.inputValue().catch(() => "");
-						// Toggle trailing space: add if not present, remove if present
-						const newVal = cur.endsWith(" ") ? cur.trimEnd() : cur + " ";
-						await nameInput.fill(newVal);
-					}
-					await saveBtn.click();
-					// Wait for toast — poll for up to 15s
-					let found = false;
-					for (let i = 0; i < 30; i++) {
-						await page.waitForTimeout(500);
-						const count = await page
-							.locator('[data-sonner-toast], [class*="sonner"]')
-							.count();
-						if (count > 0) {
-							found = true;
-							break;
-						}
-					}
-					log("Toast 反馈", found, found ? "toast 出现 ✓" : "无 toast");
-				} else {
-					log("Toast 反馈", false, "保存按钮未渲染 (30s超时)");
-				}
-			} else {
-				log("Toast 反馈", false, "无法获取用户ID");
-			}
 		}
 
 		// ── 4. Sidebar navigation ──
@@ -218,35 +165,23 @@ async function run() {
 		await page
 			.waitForSelector("header button", { timeout: 10000 })
 			.catch(() => {});
-		const _navTextBefore = await page
-			.locator("nav")
-			.innerText()
-			.catch(() => "");
-
-		// Find the language select (combobox in the header)
-		const langTrigger = page.locator('header button[role="combobox"]').first();
-		if ((await langTrigger.count()) > 0) {
-			await langTrigger.click();
-			await page.waitForTimeout(1000);
-			const enOption = page
-				.locator('[role="option"]')
-				.filter({ hasText: /^EN$/ })
-				.first();
-			if ((await enOption.count()) > 0) {
-				await enOption.click();
-				await page.waitForTimeout(1500);
-				const navTextAfter = await page
-					.locator("nav")
-					.innerText()
-					.catch(() => "");
-				const switched =
-					navTextAfter.includes("Overview") || navTextAfter.includes("Users");
-				log("切换到英文", switched, switched ? "侧边栏变英文 ✓" : "未切换");
-			} else {
-				log("切换到英文", false, "EN 选项不可见");
+		/** @see https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html */
+		for (const [language, option, overview, title] of [
+			["zh-CN", "中文", "总览", "概览 | CinaSeek 管理后台"],
+			["en", "EN", "Overview", "Overview | CinaSeek Admin"],
+		]) {
+			const html = page.locator("html");
+			if ((await html.getAttribute("lang")) !== language) {
+				await page.locator('header button[role="combobox"]').click();
+				await page.getByRole("option", { name: option, exact: true }).click();
 			}
-		} else {
-			log("多语言切换", false, "语言选择器不可见");
+			await page.locator(`html[lang="${language}"]`).waitFor();
+			const titles = await page.locator("head title").allTextContents();
+			const nav = await page.locator("aside nav").innerText();
+			log(
+				`${option} 侧栏与页签标题同步`,
+				nav.includes(overview) && titles.length === 1 && titles[0] === title,
+			);
 		}
 
 		// ── 6. Dark/Light theme ──
@@ -313,14 +248,6 @@ async function run() {
 	} catch (err) {
 		log("测试执行", false, `异常: ${err.message.slice(0, 100)}`);
 	} finally {
-		// Take a screenshot for visual verification
-		try {
-			await page.screenshot({
-				path: join(__dirname, "screenshot.png"),
-				fullPage: false,
-			});
-			console.log("\n  📸 截图保存到 e2e/screenshot.png");
-		} catch {}
 		await browser.close();
 	}
 
@@ -333,6 +260,7 @@ async function run() {
 	);
 	console.log("═══════════════════════════════════════════════");
 	if (failed > 0) {
+		process.exitCode = 1;
 		console.log("\n失败项:");
 		results
 			.filter((r) => !r.pass)

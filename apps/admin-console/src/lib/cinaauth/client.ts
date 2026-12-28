@@ -4,6 +4,7 @@ import { splitSetCookieHeader } from "./proxy-cookie";
 import type { StandardResponse } from "./types";
 
 type CinaauthFetchOptions = {
+	responseType?: "csv";
 	method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 	body?: unknown;
 	cookie?: string;
@@ -32,6 +33,7 @@ const EXPOSED_UPSTREAM_ERROR_CODES = new Set([
 	"LAST_SIGN_IN_METHOD_REQUIRED",
 	"SESSION_NOT_FRESH",
 	"UNAUTHORIZED",
+	"USER_IS_NOT_A_MEMBER_OF_THE_TEAM",
 ]);
 
 const readUpstreamError = (
@@ -53,16 +55,49 @@ const readUpstreamError = (
 
 const readCinaauthResponse = async <T>(
 	res: Response,
+	responseType?: "csv",
 ): Promise<StandardResponse<T>> => {
+	if (res.ok && responseType === "csv") {
+		if (
+			res.status !== 200 ||
+			res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+				"text/csv"
+		)
+			return {
+				ok: false,
+				error: {
+					code: "INVALID_CSV",
+					message: "Invalid CSV response",
+					status: 502,
+				},
+			};
+		return { ok: true, data: (await res.text()) as T };
+	}
 	if (res.ok && res.status === 204) {
 		return { ok: true };
 	}
 	const data: unknown = await res.json().catch(() => null);
 	if (!res.ok) {
-		const upstreamError = readUpstreamError(data);
+		const source = isRecord(data) && isRecord(data.error) ? data.error : data;
+		const code = isRecord(source) ? source.code : undefined;
+		const business =
+			res.status === 400 && code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"
+				? { code, message: "Email already registered" }
+				: res.status === 413 && code === "EXPORT_LIMIT_EXCEEDED"
+					? { code, message: "Result limit exceeded" }
+					: res.status === 429
+						? { code: "RATE_LIMITED", message: "Rate limit exceeded" }
+						: null;
+		const upstreamError = business ?? readUpstreamError(data);
+		const delay = Number(res.headers.get("retry-after"));
+		const retryAfter =
+			res.status === 429 && Number.isSafeInteger(delay) && delay > 0
+				? delay
+				: undefined;
 		return {
 			ok: false,
 			error: {
+				...(retryAfter ? { retryAfter } : {}),
 				code: upstreamError?.code ?? `CINAUTH_${res.status}`,
 				message: upstreamError?.message ?? "CinaSeek Identity request failed",
 				status: res.status,
@@ -112,7 +147,10 @@ export async function cinaauthFetchWithResponse<T>(
 				cache: "no-store",
 			}),
 		);
-		return { result: await readCinaauthResponse<T>(res), response: res };
+		return {
+			result: await readCinaauthResponse<T>(res, opts.responseType),
+			response: res,
+		};
 	} catch {
 		return {
 			result: {

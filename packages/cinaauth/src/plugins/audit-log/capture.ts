@@ -438,10 +438,47 @@ export function matchCapturePath(
 	method?: string,
 ): CaptureMapping | null {
 	if (!path) return null;
+	if (isLoginCompletion(path))
+		return { category: "auth", action: "user.login" };
 	if (method) {
 		const methodMapping =
 			CAPTURE_METHOD_PATH_MAP[`${method.toUpperCase()} ${path}`];
 		if (methodMapping) return methodMapping;
 	}
 	return CAPTURE_PATH_MAP[path] ?? null;
+}
+
+/** Only a newly issued session can complete an OAuth, SSO or second-factor login. */
+export function isLoginCompletion(path: string) {
+	return (
+		path === "/admin-oidc/session" ||
+		/^\/((?:oauth2\/)?callback\/[^/]+|sso\/callback(?:\/[^/]+)?|two-factor\/verify-(?:totp|otp|backup-code))$/.test(
+			path,
+		)
+	);
+}
+
+/** Attribute only confirmed operations. Never infer a subject from email or log request bodies. */
+export function adminAuditTarget(
+	action: string,
+	body: unknown,
+	response: unknown,
+) {
+	const target = readStringField(body, "userId");
+	switch (action) {
+		case "admin.user_create":
+		case "admin.user_ban":
+		case "admin.user_unban":
+		case "admin.set_role":
+			return readStringField(readUnknownField(response, "user"), "id");
+		case "admin.user_update":
+			return readStringField(response, "id");
+		case "admin.user_reset_2fa":
+			return readUnknownField(response, "status") === true ? target : null;
+		case "admin.user_delete":
+		case "admin.user_set_password":
+			return readUnknownField(response, "success") === true ? target : null;
+		default:
+			return null;
+	}
 }

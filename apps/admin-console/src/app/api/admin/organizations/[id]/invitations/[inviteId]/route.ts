@@ -4,6 +4,7 @@ import { requireAdmin, requireAdminControlPermission } from "@/lib/auth-guard";
 import { cinaauthFetch } from "@/lib/cinaauth/client";
 import { organizationResourceNotFound } from "@/lib/cinaauth/organization";
 import { adminUpstreamResponseStatus } from "@/lib/cinaauth/upstream-response";
+import { canCancelInvitation } from "@/lib/invitations";
 import { requireRecentAdminAuthentication } from "@/lib/recent-auth-guard";
 
 /**
@@ -29,7 +30,7 @@ export async function DELETE(
 	}
 	const cookie = request.headers.get("cookie") ?? "";
 	const invitations = await cinaauthFetch<
-		{ id: string; organizationId: string }[]
+		{ id: string; organizationId: string; status: string; expiresAt: string }[]
 	>(
 		`/organization/list-invitations?${new URLSearchParams({ organizationId: id })}`,
 		{ cookie },
@@ -46,6 +47,18 @@ export async function DELETE(
 	) {
 		return NextResponse.json(organizationResourceNotFound(), { status: 404 });
 	}
+	if (
+		!invitations.data.some(
+			(inv) =>
+				inv.id === inviteId &&
+				inv.organizationId === id &&
+				canCancelInvitation(inv),
+		)
+	)
+		return NextResponse.json(
+			{ ok: false, error: { code: "INVITATION_NOT_PENDING" } },
+			{ status: 409 },
+		);
 	const res = await cinaauthFetch("/organization/cancel-invitation", {
 		method: "POST",
 		body: { invitationId: inviteId },

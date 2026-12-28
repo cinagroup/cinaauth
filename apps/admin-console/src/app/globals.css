@@ -308,3 +308,8 @@ textarea:focus-visible,
 		animation-name: cg-zoom-out;
 	}
 }
+
+/* Also cover portal content during a back/forward cache restore. */
+html[data-check-session] body {
+	visibility: hidden;
+}

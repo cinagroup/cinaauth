@@ -46,6 +46,8 @@
 		"enabled": true
 	},
 	"vars": {
+		"CINAADMIN_ENVIRONMENT": "production",
+		"CINAADMIN_INSTANCE": "cinaadmin",
 		"NEXT_PUBLIC_APP_NAME": "CinaSeek Admin",
 		"CINAADMIN_ORIGIN": "https://admin.auth.cinaseek.si",
 		"CINAUTH_REQUEST_ORIGIN": "https://admin.auth.cinaseek.si",

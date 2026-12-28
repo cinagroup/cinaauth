@@ -72,6 +72,9 @@ describe("SessionsPage", () => {
 		);
 
 		fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+		expect(screen.getByRole("dialog")).toHaveTextContent("user-2");
+		expect(screen.getByRole("dialog")).toHaveTextContent("Test Browser");
+		expect(screen.getByRole("dialog")).toHaveTextContent("当前会话");
 		fireEvent.click(screen.getByRole("button", { name: "确认撤销" }));
 
 		await waitFor(() =>

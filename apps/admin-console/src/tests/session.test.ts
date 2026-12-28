@@ -142,3 +142,54 @@ describe("resolveAdminSession", () => {
 		fetchMock.mockRestore();
 	});
 });
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/plugins/organization/routes/crud-org.ts */
+it.each(["test-tenant", null])(
+	"prefers the active organization on the verified session, including %s",
+	async (activeOrganizationId) => {
+		const upstream = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			Response.json({
+				session: { userId: "u", activeOrganizationId },
+				user: { id: "u", role: "super_admin", email: "test@example.org" },
+				activeOrganizationId: "stale",
+			}),
+		);
+		try {
+			const session = await resolveAdminSession(
+				new Request("https://admin.test/api/admin/session", {
+					headers: { cookie: "__Secure-cinaauth.session_token=test-token" },
+				}),
+			);
+			expect(session?.activeOrganizationId).toBe(activeOrganizationId);
+		} finally {
+			upstream.mockRestore();
+		}
+	},
+);
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/apps/admin-console/src/app/api/admin/session/route.ts */
+describe("logout confirmation session probe", () => {
+	it.each([
+		[200, "null", 401],
+		[401, "{}", 401],
+		[502, "{}", 503],
+		[200, "{}", 503],
+		[200, "not-json", 503],
+	] as const)("maps %i %s to %i", async (status, body, expected) => {
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(new Response(body, { status }));
+		try {
+			const { NextRequest } = await import("next/server");
+			const { GET } = await import("@/app/api/admin/session/route");
+			const res = await GET(
+				new NextRequest("https://admin.test/api/admin/session", {
+					headers: { cookie: "__Secure-cinaauth.session_token=test" },
+				}),
+			);
+			expect(res.status).toBe(expected);
+		} finally {
+			fetchMock.mockRestore();
+		}
+	});
+});

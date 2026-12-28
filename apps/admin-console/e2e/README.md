@@ -1,53 +1,54 @@
-# CinaSeek Admin authenticated E2E checks
+# CinaSeek Admin browser checks
 
-These legacy Playwright scripts exercise authenticated CinaSeek Admin pages and
-same-origin Admin APIs. They no longer perform password login or call the
-removed password sign-in proxy. Authentication must come from a short-lived
-Playwright `storageState` file captured after completing the normal CinaSeek
-Accounts OIDC flow.
+All three scripts require an explicit loopback origin and a short-lived, OIDC-authenticated Playwright `storageState` file. Use a local Admin instance backed by an isolated test identity service and a disposable database. Do not point a loopback proxy at a deployed instance.
 
-## Capture a short-lived state safely
+## Capture a local session
 
-Use a temporary file outside the repository. In PowerShell:
+Choose the port of your local Admin instance. Only HTTP or HTTPS origins on `localhost`, `127.0.0.1` and `[::1]` are accepted. Use a trusted certificate for HTTPS. Run the following in PowerShell from `apps/admin-console`.
 
 ```powershell
+$env:CINASEEK_ADMIN_E2E_BASE_URL = "http://localhost:3000"
 $statePath = Join-Path ([System.IO.Path]::GetTempPath()) "cinaseek-admin-$([guid]::NewGuid()).json"
-pnpm --filter @cinaauth/admin-console exec playwright open --save-storage="$statePath" https://admin.auth.cinaseek.si/api/auth/oidc/login
+pnpm exec playwright open --save-storage="$statePath" "$env:CINASEEK_ADMIN_E2E_BASE_URL/api/auth/oidc/login"
 ```
 
-Complete the interactive OIDC login in the opened browser and close that
-browser only after CinaSeek Admin has loaded. Do not enter a password in the
-terminal or place credentials in a script.
+Complete the normal interactive login with a test administrator. For the write checks use a dedicated super administrator with the intended test organization active. Close the browser once Admin has loaded. Keep the file outside the repository. Never print, share or commit it.
 
-The state file contains live session material. Never commit, upload, share, or
-print it. Keep it only for the shortest test window and use a dedicated test
-administrator where possible.
-
-## Run a check
-
-Point the required environment variable at the temporary file, then run one
-script from `apps/admin-console`:
+## Read-only checks
 
 ```powershell
 $env:CINASEEK_ADMIN_E2E_STORAGE_STATE = $statePath
 node e2e/test.cjs
 node e2e/test-full.cjs
-node e2e/test-features.cjs
 ```
 
-The scripts load the state directly into a new browser context and fail closed
-when the file is missing or the session redirects back to OIDC/login. They do
-not print the state path, cookies, tokens, or credentials.
+The browser context blocks non-read requests and off-origin requests. The scripts exercise navigation and account details without editing an existing account. Historical PNGs remain untouched. If using installed Chrome instead of the bundled Chromium, set `CINASEEK_ADMIN_E2E_BROWSER_CHANNEL` to `chrome`.
 
-`test-full.cjs` and `test-features.cjs` include Admin mutation checks. Run them
-only against an explicitly approved test tenant and test data. The checked-in
-PNG files are historical visual evidence and are intentionally preserved.
+## Opt in to disposable write checks
 
-## Remove the state
+Use independently verified IDs from the local test fixture. Do not derive them by accepting whichever session is present. Organization membership alone does not isolate platform-wide administrator operations.
 
-Delete the temporary file immediately after the run and clear the variable:
+```powershell
+$env:CINASEEK_ADMIN_E2E_ADMIN_ID = Read-Host "Dedicated test administrator ID"
+$env:CINASEEK_ADMIN_E2E_ORG_ID = Read-Host "Active test organization ID"
+$env:CINASEEK_ADMIN_E2E_ALLOW_WRITES = "1"
+try {
+    node e2e/test-features.cjs
+} finally {
+    Remove-Item Env:CINASEEK_ADMIN_E2E_ALLOW_WRITES
+    Remove-Item Env:CINASEEK_ADMIN_E2E_ADMIN_ID
+    Remove-Item Env:CINASEEK_ADMIN_E2E_ORG_ID
+}
+```
+
+The feature script checks the current administrator and active organization before each write, including cleanup. It uses unique run markers and IDs returned by creation or rotation. It checks the save notification on a disposable user, the reset response on that new account, organization membership and its creation audit event, personal key rotation, policy display and batch selection. An empty batch must return the specific validation error. The reset check does not exercise an enrolled hardware factor.
+
+The script attempts cleanup in reverse order even if a check fails. If authentication expires, the organization changes or a response is lost, discard the isolated database or reconcile that run in the test environment before retrying. No test adopts a resource by shared name or list position.
+
+## Remove local state
 
 ```powershell
 Remove-Item -LiteralPath $statePath
 Remove-Item Env:CINASEEK_ADMIN_E2E_STORAGE_STATE
+Remove-Item Env:CINASEEK_ADMIN_E2E_BASE_URL
 ```

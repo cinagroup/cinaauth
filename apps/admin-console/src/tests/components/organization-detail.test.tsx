@@ -185,3 +185,41 @@ it("discards organization drafts after navigating to a different organization", 
 		),
 	);
 });
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/plugins/organization/routes/crud-invites.ts */
+it("only offers cancellation for pending, unexpired invitations", async () => {
+	const invitations = ["pending", "accepted", "canceled", "pending"].map(
+		(status, i) => ({
+			status,
+			id: String(i),
+			email: i + "@example.org",
+			expiresAt: new Date(
+				Date.now() + (i === 3 ? -60000 : 60000),
+			).toISOString(),
+		}),
+	);
+	mocks.read.mockImplementation(async (path: string) => ({
+		data: path.endsWith("org-1")
+			? { name: "Example", invitations }
+			: { members: [], teams: [] },
+	}));
+	renderPage();
+	await screen.findByText("0@example.org");
+	expect(
+		screen.getAllByRole("button", { name: "organizations.cancelInvite" }),
+	).toHaveLength(1);
+	expect(screen.getByText(/organizations.invitations.*\(1\)/)).toBeVisible();
+});
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/apps/admin-console/src/lib/i18n/locales/en.json */
+it("labels a single team member with a parenthesized count", async () => {
+	const read = mocks.read.getMockImplementation();
+	mocks.read.mockImplementation(async (path: string) =>
+		path.endsWith("/teams/team-1/members")
+			? { data: { members: [{ id: "m1", userId: "u1" }] } }
+			: read?.(path),
+	);
+	renderPage();
+	await screen.findByText("u1");
+	expect(screen.getByText("organizations.teamMembers (1)")).toBeVisible();
+});

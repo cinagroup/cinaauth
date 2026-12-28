@@ -103,8 +103,16 @@ recorded from the request; service-token writes have no user actor id/role.
 GET /audit/export?start=&end=&category=&action=&actorId=&actorIp=&result=&targetId=
 ```
 
-Returns a `text/csv` attachment (same filters as `/audit/list`, minus pagination,
-capped at 100000 rows). Requires an `allowedRoles` session.
+Returns a `text/csv` attachment using the same filters as `/audit/list` without
+pagination. Queries matching more than 100000 rows return HTTP 413 with
+`EXPORT_LIMIT_EXCEEDED`. Narrow the filters before retrying. If the number
+of rows read differs from the initial count, the request fails with HTTP 409
+and `AUDIT_EXPORT_CHANGED`. The scan does not provide snapshot isolation.
+Requires an `allowedRoles` session.
+
+The Admin console masks the dedicated IP address column in list responses
+and CSV downloads. Its page keyword only searches the loaded rows. The
+download includes all matching rows across pages within the export limit.
 
 ### Risk alerts
 
@@ -126,21 +134,35 @@ Requires an `allowedRoles` session.
 
 ## Captured events
 
-| Path                                                                    | category | action                                                  |
-| ----------------------------------------------------------------------- | -------- | ------------------------------------------------------- |
-| `/sign-in/email`, `/sign-in/social`                                     | auth     | user.login / user.login\_social                         |
-| `/sign-up/email`                                                        | auth     | user.register                                           |
-| `/sign-out`                                                             | auth     | user.logout                                             |
-| `/change-password`                                                      | auth     | user.password\_change                                   |
-| `/two-factor/enable` `/disable`                                         | auth     | user.2fa\_enable / user.2fa\_disable                    |
-| `/email-otp/send-verification-otp` `/verify-email`                      | auth     | user.otp\_send / user.otp\_verify                       |
-| `/siwe/verify`, `/siwe/link-wallet`                                     | wallet   | siwe.bind (carries `targetId`=user, `metadata.address`) |
-| `/siwe/set-primary-wallet`, `/siwe/unlink-wallet`                       | wallet   | siwe.set\_primary / siwe.unbind                         |
-| `/admin/ban-user` `/unban-user`                                         | admin    | admin.user\_ban / admin.user\_unban                     |
-| `/admin/create-user` `/update-user` `/remove-user` `/set-user-password` | admin    | admin.user\_\*                                          |
-| `/admin/set-role`                                                       | admin    | admin.set\_role                                         |
-| `/admin/impersonate-user`                                               | admin    | admin.impersonate                                       |
-| `/admin/revoke-user-session(s)`                                         | session  | session.revoke / session.revoke\_all                    |
+For a completed sign-in, query `action=user.login` and `targetId=<user ID>`.
+The new session supplies both the actor and the user target. An intermediate
+second-factor challenge, a provider redirect without a new session, and a
+failed attempt do not establish a user target. Address claims and historical
+anonymous events are never used to infer ownership.
 
-Success vs. failure is derived from the endpoint response (`getEndpointResponse`
-returns null for non-200/APIError → `result: "failure"`).
+Successful administrator profile edits, bans, ban removals, deletions and two-factor
+resets keep the administrator as `actorId` and the affected user as `targetId`
+with `targetType=user`. A batch can produce one event for each item applied.
+Search either ID to review the same event. These fields do not contain the
+submitted profile, tokens or second-factor secrets.
+
+| Path                                                                                                         | category | action                                                  |
+| ------------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------- |
+| `/sign-in/email`, `/sign-in/social`                                                                          | auth     | user.login / user.login\_social                         |
+| `/sign-in/email-otp`, completed OAuth or SSO callbacks, Admin OIDC session bridge and second-factor sign-ins | auth     | user.login                                              |
+| `/admin/reset-2fa`                                                                                           | admin    | admin.user\_reset\_2fa                                  |
+| `/sign-up/email`                                                                                             | auth     | user.register                                           |
+| `/sign-out`                                                                                                  | auth     | user.logout                                             |
+| `/change-password`                                                                                           | auth     | user.password\_change                                   |
+| `/two-factor/enable` `/disable`                                                                              | auth     | user.2fa\_enable / user.2fa\_disable                    |
+| `/email-otp/send-verification-otp` `/verify-email`                                                           | auth     | user.otp\_send / user.otp\_verify                       |
+| `/siwe/verify`, `/siwe/link-wallet`                                                                          | wallet   | siwe.bind (carries `targetId`=user, `metadata.address`) |
+| `/siwe/set-primary-wallet`, `/siwe/unlink-wallet`                                                            | wallet   | siwe.set\_primary / siwe.unbind                         |
+| `/admin/ban-user` `/unban-user`                                                                              | admin    | admin.user\_ban / admin.user\_unban                     |
+| `/admin/create-user` `/update-user` `/remove-user` `/set-user-password`                                      | admin    | admin.user\_\*                                          |
+| `/admin/set-role`                                                                                            | admin    | admin.set\_role                                         |
+| `/admin/impersonate-user`                                                                                    | admin    | admin.impersonate                                       |
+| `/admin/revoke-user-session(s)`                                                                              | session  | session.revoke / session.revoke\_all                    |
+
+Capture accepts successful HTTP responses including CSV and empty responses.
+A redirect can complete a provider sign-in only when a new session was issued.

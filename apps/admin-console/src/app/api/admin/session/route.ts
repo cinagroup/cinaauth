@@ -6,7 +6,7 @@ import { hasAdminRole, resolveAdminSession } from "@/lib/cinaauth/session";
  * GET /api/admin/session
  *
  * Second-layer access enforcement (the Route-Handler layer, on top of the edge
- * middleware). Returns the resolved admin session or 403. The client (Topbar,
+ * middleware). Distinguishes no session (401), insufficient role (403) and an unavailable authority (503). The client (Topbar,
  * RoleGuard) also consumes this to drive role-based UI.
  *
  * Impersonation exception: while impersonating, the session presents the
@@ -16,12 +16,28 @@ import { hasAdminRole, resolveAdminSession } from "@/lib/cinaauth/session";
  * admin UI by role, and every other admin route keeps its own role check.
  */
 export async function GET(request: NextRequest) {
-	const session = await resolveAdminSession(request);
-	if (!session || (!hasAdminRole(session.role) && !session.impersonatedBy)) {
+	let session: Awaited<ReturnType<typeof resolveAdminSession>>;
+	try {
+		session = await resolveAdminSession(request, true);
+	} catch {
+		return NextResponse.json(
+			{ ok: false, error: { code: "AUTH_UNAVAILABLE" } },
+			{ status: 503, headers: { "cache-control": "no-store" } },
+		);
+	}
+	if (!session)
+		return NextResponse.json(
+			{ ok: false, error: { code: "UNAUTHORIZED" } },
+			{ status: 401, headers: { "cache-control": "no-store" } },
+		);
+	if (!hasAdminRole(session.role) && !session.impersonatedBy) {
 		return NextResponse.json(
 			{ ok: false, error: { code: "FORBIDDEN", message: "Insufficient role" } },
 			{ status: 403 },
 		);
 	}
-	return NextResponse.json({ ok: true, data: session });
+	return NextResponse.json(
+		{ ok: true, data: session },
+		{ headers: { "cache-control": "no-store" } },
+	);
 }

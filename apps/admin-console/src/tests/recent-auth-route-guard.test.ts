@@ -178,7 +178,7 @@ describe("high-risk Admin BFF routes", () => {
 						request(
 							"/api/admin/users/user-2/ban",
 							"POST",
-							{ banReason: "policy violation" },
+							{ duration: "7d", banReason: "policy violation" },
 							proof,
 						),
 						params("user-2"),
@@ -290,7 +290,11 @@ describe("high-risk Admin BFF routes", () => {
 						request(
 							"/api/admin/users/batch",
 							"POST",
-							{ action: "ban", userIds: ["user-2"] },
+							{
+								action: "ban",
+								userIds: ["user-2"],
+								operationId: crypto.randomUUID(),
+							},
 							proof,
 						),
 					),
@@ -304,7 +308,11 @@ describe("high-risk Admin BFF routes", () => {
 						request(
 							"/api/admin/users/batch",
 							"POST",
-							{ action: "delete", userIds: ["user-2"] },
+							{
+								action: "delete",
+								userIds: ["user-2"],
+								operationId: crypto.randomUUID(),
+							},
 							proof,
 						),
 					),
@@ -394,7 +402,11 @@ describe("high-risk Admin BFF routes", () => {
 			request(
 				"/api/admin/users/batch",
 				"POST",
-				{ action: "delete", userIds: ["user-2"] },
+				{
+					action: "delete",
+					userIds: ["user-2"],
+					operationId: crypto.randomUUID(),
+				},
 				"malformed-proof",
 			),
 		);
@@ -409,7 +421,11 @@ describe("high-risk Admin BFF routes", () => {
 			request(
 				"/api/admin/users/batch",
 				"POST",
-				{ action: "ban", userIds: ["user-2"] },
+				{
+					action: "ban",
+					userIds: ["user-2"],
+					operationId: crypto.randomUUID(),
+				},
 				"malformed-proof",
 			),
 		);

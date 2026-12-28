@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useTheme } from "next-themes";
 import { AdminBrand } from "@/components/layout/admin-brand";
 import { CommandMenu } from "@/components/layout/command-menu";
+import { useSignOut } from "@/components/providers/session-boundary";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -32,7 +33,6 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useAdminSession } from "@/hooks/use-admin-session";
-import { signOutAndRedirect } from "@/lib/cinaauth/sign-out";
 import { useI18n } from "@/lib/i18n/i18n-context";
 
 export function Topbar({
@@ -45,6 +45,7 @@ export function Topbar({
 	onToggleSidebar: () => void;
 }) {
 	const { t, lang, setLang } = useI18n();
+	const signOut = useSignOut();
 	const { theme, setTheme } = useTheme();
 	const { data: session } = useAdminSession();
 
@@ -171,10 +172,7 @@ export function Topbar({
 							</Link>
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
-						<DropdownMenuItem
-							onClick={() => void signOutAndRedirect()}
-							className="text-error"
-						>
+						<DropdownMenuItem onClick={signOut} className="text-error">
 							<LogOut size={14} />
 							{t("common.signOut")}
 						</DropdownMenuItem>

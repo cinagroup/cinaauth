@@ -1,19 +1,14 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { AccessibleChart } from "@/components/charts/accessible-chart";
 import { ChartState } from "@/components/charts/chart-state";
 import { useLoginActivity } from "@/hooks/use-login-activity";
+import { useSignupTrend } from "@/hooks/use-signup-trend";
 import { useThemeTokens } from "@/hooks/use-theme-tokens";
-import { fetchAdminJson } from "@/lib/client-api";
+
 import { trailingUtcDayKeys } from "@/lib/dashboard-metrics";
 import { useI18n } from "@/lib/i18n/i18n-context";
-
-interface SignupPoint {
-	date: string;
-	count: number;
-}
 
 /**
  * Stacked cohort bar — the signature BAC chart. Three series stacked per day:
@@ -31,17 +26,7 @@ interface SignupPoint {
 export function CohortBars({ days = 14 }: { days?: number }) {
 	const loginsQuery = useLoginActivity(days);
 	const { t } = useI18n();
-	const signupsQuery = useQuery<SignupPoint[]>({
-		queryKey: ["cohort-signups", days],
-		queryFn: async () => {
-			const d = await fetchAdminJson<{
-				ok?: boolean;
-				data?: { data?: SignupPoint[] };
-			}>("/api/admin/stats/signups?range=30d");
-			return d.data?.data ?? [];
-		},
-	});
-
+	const signupsQuery = useSignupTrend();
 	// Build day buckets for the window.
 	const byDay = new Map<string, { newUsers: number; returning: number }>();
 	for (const day of trailingUtcDayKeys(days)) {
@@ -87,7 +72,8 @@ export function CohortBars({ days = 14 }: { days?: number }) {
 				status="error"
 				height={200}
 				onRetry={() => {
-					void Promise.all([loginsQuery.refetch(), signupsQuery.refetch()]);
+					if (loginsQuery.isError) void loginsQuery.refetch();
+					if (signupsQuery.isError) void signupsQuery.refetch();
 				}}
 			/>
 		);
@@ -109,6 +95,15 @@ export function CohortBars({ days = 14 }: { days?: number }) {
 				)
 				.join(", ")}
 		>
+			{loginsQuery.data &&
+				loginsQuery.data.rows.length < loginsQuery.data.total && (
+					<p className="text-xs text-warning">
+						{t("dashboard.sample", {
+							count: loginsQuery.data.rows.length,
+							total: loginsQuery.data.total,
+						})}
+					</p>
+				)}
 			<ResponsiveContainer width="100%" height={200}>
 				<BarChart key={themeKey} data={chartData} barCategoryGap="20%">
 					<XAxis

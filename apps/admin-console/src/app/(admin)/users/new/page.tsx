@@ -1,8 +1,10 @@
 "use client";
-
+import { hasAdminControlPermission } from "@cinaauth/auth-web-contract";
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { RequestFeedback } from "@/components/admin-feedback";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,12 +17,15 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { fetchAdminResponse } from "@/lib/client-api";
+import { useAdminSession } from "@/hooks/use-admin-session";
+import { fetchAdminResponse, retryDelay } from "@/lib/client-api";
 import { useI18n } from "@/lib/i18n/i18n-context";
 
 export default function NewUserPage() {
 	const { t } = useI18n();
 	const router = useRouter();
+	const qc = useQueryClient();
+	const { data: session } = useAdminSession();
 	const [email, setEmail] = useState("");
 	const [name, setName] = useState("");
 	const [password, setPassword] = useState("");
@@ -28,9 +33,15 @@ export default function NewUserPage() {
 	const [error, setError] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 
+	const [status, setStatus] = useState<number>();
+	const [seconds, setSeconds] = useState<number>();
+	if (!hasAdminControlPermission(session?.role, "identity.user.create"))
+		return <p role="alert">{t("request.forbidden")}</p>;
 	const submit = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (submitting) return;
 		setError(null);
+		setStatus(undefined);
 		setSubmitting(true);
 		try {
 			const r = await fetchAdminResponse("/api/admin/users/create", {
@@ -39,13 +50,23 @@ export default function NewUserPage() {
 				body: JSON.stringify({ email, name, password, role }),
 			});
 			if (r.ok) {
+				await Promise.all([
+					qc.invalidateQueries({ queryKey: ["users"] }),
+					qc.invalidateQueries({ queryKey: ["stats-overview"] }),
+					qc.invalidateQueries({ queryKey: ["stats-signups"] }),
+				]);
 				router.push("/users");
 				return;
 			}
 			const d = (await r.json().catch(() => null)) as {
-				error?: { message?: string };
+				error?: { code?: string };
 			} | null;
-			setError(d?.error?.message ?? t("users.create.failed"));
+			if (d?.error?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL")
+				setError(t("users.duplicate"));
+			else {
+				setStatus(r.status);
+				setSeconds(retryDelay(r));
+			}
 		} catch {
 			setError(t("login.networkError"));
 		} finally {
@@ -70,7 +91,11 @@ export default function NewUserPage() {
 								type="email"
 								required
 								value={email}
-								onChange={(e) => setEmail(e.target.value)}
+								aria-invalid={error === t("users.duplicate")}
+								onChange={(e) => {
+									setError(null);
+									setEmail(e.target.value);
+								}}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -104,12 +129,25 @@ export default function NewUserPage() {
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="user">user</SelectItem>
-									<SelectItem value="security_admin">security_admin</SelectItem>
-									<SelectItem value="super_admin">super_admin</SelectItem>
+									<SelectItem value="user">{t("users.role.user")}</SelectItem>
+									<SelectItem value="security_admin">
+										{t("users.role.security_admin")}
+									</SelectItem>
+									<SelectItem value="super_admin">
+										{t("users.role.super_admin")}
+									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
+						{status && (
+							<div role="alert" className="text-sm text-error">
+								<RequestFeedback
+									status={status}
+									seconds={seconds}
+									fallback="users.create.failed"
+								/>
+							</div>
+						)}
 						{error && (
 							<div role="alert" className="text-[14px] leading-5 text-error">
 								{error}

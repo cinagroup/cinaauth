@@ -2,6 +2,7 @@
 
 import type { ReactElement, ReactNode } from "react";
 import { useId, useState } from "react";
+import { useInstanceLabel } from "@/components/instance-label";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -36,6 +37,8 @@ export function ConfirmDialog({
 	confirmationText,
 	confirmationLabel,
 	onConfirm,
+	onDismiss,
+	confirmDisabled,
 }: {
 	trigger: ReactElement;
 	title: string;
@@ -46,9 +49,12 @@ export function ConfirmDialog({
 	danger?: boolean;
 	confirmationText?: string;
 	confirmationLabel?: string;
+	onDismiss?: () => void;
+	confirmDisabled?: boolean;
 	onConfirm: () => unknown | Promise<unknown>;
 }) {
 	const { t } = useI18n();
+	const instance = useInstanceLabel();
 	const confirmationInputId = useId();
 	const [open, setOpen] = useState(false);
 	const [pending, setPending] = useState(false);
@@ -58,12 +64,17 @@ export function ConfirmDialog({
 	const _cancelText = cancelText ?? t("common.cancel");
 
 	const confirm = async () => {
+		if (pending || confirmDisabled) return;
 		if (confirmationText && confirmationValue !== confirmationText) return;
 		setPending(true);
 		setActionError(null);
 		try {
 			const result = await onConfirm();
-			if (result !== false) setOpen(false);
+			if (result !== false) {
+				setOpen(false);
+				setConfirmationValue("");
+				onDismiss?.();
+			}
 		} catch {
 			setActionError(t("toast.actionFailed"));
 		} finally {
@@ -78,6 +89,7 @@ export function ConfirmDialog({
 				if (pending) return;
 				setOpen(nextOpen);
 				if (!nextOpen) {
+					onDismiss?.();
 					setActionError(null);
 					setConfirmationValue("");
 				}
@@ -88,6 +100,7 @@ export function ConfirmDialog({
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
 					{description && <DialogDescription>{description}</DialogDescription>}
+					<p className="text-xs break-all text-mute">{instance}</p>
 				</DialogHeader>
 				<form
 					className="space-y-4"
@@ -133,6 +146,7 @@ export function ConfirmDialog({
 							size="sm"
 							disabled={
 								pending ||
+								confirmDisabled ||
 								Boolean(
 									confirmationText && confirmationValue !== confirmationText,
 								)

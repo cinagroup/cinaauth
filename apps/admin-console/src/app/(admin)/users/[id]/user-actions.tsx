@@ -16,20 +16,25 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fetchAdminResponse } from "@/lib/client-api";
 import { useI18n } from "@/lib/i18n/i18n-context";
+import { resetPasswordIssue } from "@/lib/reset-password";
 import { BanDialog } from "./ban-dialog";
 
 /** Role-gated action buttons for a user (ban/delete/reset-2fa). */
-export function UserActions({
-	userId,
-	banned,
-	role,
-	twoFactorEnabled,
-}: {
+export function UserActions(props: UserActionProps) {
+	return <TargetActions key={props.userId} {...props} />;
+}
+type UserActionProps = {
 	userId: string;
 	banned: boolean;
 	role: string;
 	twoFactorEnabled?: boolean;
-}) {
+};
+function TargetActions({
+	userId,
+	banned,
+	role,
+	twoFactorEnabled,
+}: UserActionProps) {
 	const { t } = useI18n();
 	const qc = useQueryClient();
 	const [newPassword, setNewPassword] = useState("");
@@ -42,8 +47,9 @@ export function UserActions({
 			qc.invalidateQueries({ queryKey: ["users"] }),
 		]);
 
+	const issue = resetPasswordIssue(newPassword);
 	const resetPassword = async () => {
-		if (newPassword.length < 8) return false;
+		if (issue) return false;
 		const r = await fetchAdminResponse(
 			`/api/admin/users/${userId}/reset-password`,
 			{
@@ -114,6 +120,8 @@ export function UserActions({
 					description={t("userDetail.resetPassword.hint")}
 					confirmText={t("userDetail.resetPassword.confirm")}
 					onConfirm={resetPassword}
+					confirmDisabled={!!issue}
+					onDismiss={() => setNewPassword("")}
 				>
 					<div className="space-y-1.5">
 						<Label htmlFor="new-password">
@@ -124,10 +132,20 @@ export function UserActions({
 							type="password"
 							required
 							minLength={8}
+							autoComplete="new-password"
+							aria-describedby="password-rules"
 							value={newPassword}
 							onChange={(e) => setNewPassword(e.target.value)}
 							placeholder={t("userDetail.resetPassword.placeholder")}
 						/>
+						<p
+							id="password-rules"
+							aria-live="polite"
+							className="text-xs text-body"
+						>
+							{t("password.rules")}{" "}
+							{newPassword && issue ? t("password." + issue) : null}
+						</p>
 					</div>
 				</ConfirmDialog>
 			</RoleGuard>

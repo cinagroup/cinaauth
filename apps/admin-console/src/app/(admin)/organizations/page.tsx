@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -15,10 +16,13 @@ import { Input } from "@/components/ui/input";
 import type { OrgDTO } from "@/lib/cinaauth/dto";
 import { fetchAdminJson, fetchAdminResponse } from "@/lib/client-api";
 import { useI18n } from "@/lib/i18n/i18n-context";
+import { organizationRows } from "@/lib/operational-reads";
 
+const EMPTY_ORGS: OrgDTO[] = [];
 export default function OrganizationsPage() {
 	const { t } = useI18n();
 	const qc = useQueryClient();
+	const router = useRouter();
 	const { data, isFetching, isError, refetch } = useQuery({
 		queryKey: ["organizations"],
 		queryFn: async () => {
@@ -26,11 +30,11 @@ export default function OrganizationsPage() {
 				ok: boolean;
 				data?: { organizations: OrgDTO[] };
 			}>("/api/admin/organizations");
-			return d.data?.organizations ?? [];
+			return organizationRows(d.data);
 		},
 	});
 
-	const orgs = data ?? [];
+	const orgs = data ?? EMPTY_ORGS;
 
 	const [name, setName] = useState("");
 	const [slug, setSlug] = useState("");
@@ -46,7 +50,11 @@ export default function OrganizationsPage() {
 			const r = await fetchAdminResponse("/api/admin/organizations", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ name, slug }),
+				body: JSON.stringify({
+					name,
+					slug,
+					keepCurrentActiveOrganization: true,
+				}),
 			});
 			if (!r.ok) {
 				toast.error(t("toast.createFailed"));
@@ -73,7 +81,7 @@ export default function OrganizationsPage() {
 			{ accessorKey: "slug", header: t("organizations.col.slug") },
 			{
 				accessorKey: "membersCount",
-				header: "Members",
+				header: t("organizations.memberCount"),
 				cell: ({ row }) => row.original.membersCount ?? "—",
 			},
 			{
@@ -127,6 +135,9 @@ export default function OrganizationsPage() {
 			</p>
 			<DataTable
 				table={table}
+				onRowClick={(org) =>
+					router.push("/organizations/" + encodeURIComponent(org.id))
+				}
 				emptyLabel={t("organizations.empty")}
 				isLoading={isFetching && !data}
 				isError={isError}

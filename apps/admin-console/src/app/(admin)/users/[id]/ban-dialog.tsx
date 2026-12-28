@@ -21,22 +21,16 @@ import { useI18n } from "@/lib/i18n/i18n-context";
 export function BanDialog({ userId }: { userId: string }) {
 	const { t } = useI18n();
 	const qc = useQueryClient();
-	const [duration, setDuration] = useState("permanent");
+	const [duration, setDuration] = useState("7d");
 	const [reason, setReason] = useState("");
 
 	const ban = async () => {
-		const expirationTime =
-			duration === "7d"
-				? new Date(Date.now() + 7 * 86_400_000).toISOString()
-				: duration === "30d"
-					? new Date(Date.now() + 30 * 86_400_000).toISOString()
-					: undefined;
 		const r = await fetchAdminResponse(`/api/admin/users/${userId}/ban`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({
 				banReason: reason,
-				...(expirationTime ? { expirationTime } : {}),
+				duration,
 			}),
 		});
 		if (r.ok) {
@@ -59,7 +53,14 @@ export function BanDialog({ userId }: { userId: string }) {
 	return (
 		<ConfirmDialog
 			trigger={
-				<Button variant="danger" size="sm">
+				<Button
+					variant="danger"
+					size="sm"
+					onClick={() => {
+						setDuration("7d");
+						setReason("");
+					}}
+				>
 					{t("userDetail.actions.ban")}
 				</Button>
 			}

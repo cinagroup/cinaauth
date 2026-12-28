@@ -899,7 +899,7 @@ export const listUsers = (opts: AdminOptions) =>
 						userId: string;
 					}>({
 						model: "walletAddress",
-						limit: 1000,
+						limit: 1001,
 						where: [
 							{
 								field: "address",
@@ -908,6 +908,11 @@ export const listUsers = (opts: AdminOptions) =>
 							},
 						],
 					});
+					if (wallets.length > 1000)
+						throw APIError.fromStatus("PAYLOAD_TOO_LARGE", {
+							code: "EXPORT_LIMIT_EXCEEDED",
+							message: "Narrow your wallet address search.",
+						});
 					const userIds = wallets.map((w) => w.userId);
 					if (userIds.length === 0) {
 						return ctx.json({
@@ -963,9 +968,9 @@ export const listUsers = (opts: AdminOptions) =>
 					offset: Number(ctx.query?.offset) || undefined,
 				});
 			} catch {
-				return ctx.json({
-					users: [] as UserWithRole[],
-					total: 0,
+				throw APIError.fromStatus("SERVICE_UNAVAILABLE", {
+					code: "USER_LIST_UNAVAILABLE",
+					message: "User list unavailable.",
 				});
 			}
 		},

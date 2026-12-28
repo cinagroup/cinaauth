@@ -1,8 +1,10 @@
+"use client";
+
 import Image from "next/image";
 import { cn } from "@/lib/cn";
+import { useI18n } from "@/lib/i18n/i18n-context";
 
 const ADMIN_PRODUCT_NAME = "CinaSeek Admin";
-const ADMIN_PRODUCT_TAGLINE = "Identity operations";
 
 export function AdminBrand({
 	compact = false,
@@ -15,9 +17,11 @@ export function AdminBrand({
 	labelClassName?: string;
 	priority?: boolean;
 }) {
+	const { t } = useI18n();
+	const tagline = t("app.tagline");
 	return (
 		<div
-			aria-label={`${ADMIN_PRODUCT_NAME} — ${ADMIN_PRODUCT_TAGLINE}`}
+			aria-label={`${ADMIN_PRODUCT_NAME} — ${tagline}`}
 			className={cn("flex min-w-0 items-center gap-2", className)}
 		>
 			<span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] border border-hairline bg-canvas">
@@ -38,7 +42,7 @@ export function AdminBrand({
 						{ADMIN_PRODUCT_NAME}
 					</span>
 					<span className="truncate text-[11px] leading-3 text-mute">
-						{ADMIN_PRODUCT_TAGLINE}
+						{tagline}
 					</span>
 				</span>
 			)}

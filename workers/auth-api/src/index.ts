@@ -10,6 +10,7 @@ import {
 	handleAdminAgentAuthMutation,
 	handleAdminGetAgentAuth,
 } from "./admin-agent-auth";
+import { withBatchReceipt } from "./admin-batch-receipt";
 import type {
 	AdminConfigurationAction,
 	AdminConfigurationService,
@@ -2478,7 +2479,21 @@ app.on(
 						consumeRateLimit: c.env.RATE_LIMITER
 							? createDurableObjectRateLimitStorage(c.env).consume
 							: undefined,
-						handle: () => c.var.auth.handler(c.req.raw),
+						handle: () =>
+							withBatchReceipt({
+								request: c.req.raw,
+								resolve: async () => {
+									const session = await c.var.auth.api.getSession({
+										headers: c.req.raw.headers,
+										query: { disableCookieCache: true },
+									});
+									return {
+										actor: session?.user ?? null,
+										adapter: (await c.var.auth.$context).adapter,
+									};
+								},
+								handle: () => c.var.auth.handler(c.req.raw),
+							}),
 						onFailure: () => {
 							console.error(
 								JSON.stringify({
@@ -3029,6 +3044,16 @@ const runRetention = async (env: CloudflareBindings) => {
 	}
 	const context = await (await createAuth(env)).$context;
 	const now = Date.now();
+	await context.adapter.deleteMany({
+		model: "adminBatchReceipt",
+		where: [
+			{
+				field: "createdAt",
+				operator: "lt",
+				value: new Date(now - 30 * DAY_MS),
+			},
+		],
+	});
 	const expiredSessions = await context.adapter.deleteMany({
 		model: "session",
 		where: [{ field: "expiresAt", value: new Date(now), operator: "lt" }],

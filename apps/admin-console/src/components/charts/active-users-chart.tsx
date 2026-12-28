@@ -57,6 +57,14 @@ export function ActiveUsersChart({ days = 14 }: { days?: number }) {
 				.map((point) => `${point.date}: ${point.active}`)
 				.join(", ")}
 		>
+			{data && data.rows.length < data.total && (
+				<p className="text-xs text-warning">
+					{t("dashboard.sample", {
+						count: data.rows.length,
+						total: data.total,
+					})}
+				</p>
+			)}
 			<ResponsiveContainer width="100%" height={240}>
 				<BarChart key={themeKey} data={chartData}>
 					<CartesianGrid

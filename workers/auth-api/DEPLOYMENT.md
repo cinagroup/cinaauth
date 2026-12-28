@@ -1194,3 +1194,23 @@ and the cutover state to be `live`. The central backend workflow invokes them
 only after the Auth job succeeds, preventing either frontend from overtaking an
 Auth migration. The Admin console consumes its three existing active Store
 bindings and does not provision V1 OIDC secrets.
+
+### Admin batch receipts
+
+Deploy the Auth Worker and run the standard authenticated migration before
+enabling the updated Admin console. Check that the migration creates
+`adminBatchReceipt` with a unique index on `itemKey`. The console sends a UUID
+in `operationId` and forwards it in `x-cinaauth-batch-id` on each individual
+ban or delete request. During rollout pause batch writes until the Worker and
+schema are ready. An older Worker can ignore the header.
+
+The receipt binds one administrator, operation ID, target user and action.
+Concurrent claims or interrupted writes stay unconfirmed. Only an explicit
+rejection releases the claim for another attempt. A completed receipt suppresses
+a repeated mutation, including after a Worker restart. The scheduled cleanup
+removes receipts older than 30 days. Reconcile older operations against the
+current user state and audit history before starting a new batch.
+
+Verify the migration on a disposable PostgreSQL instance. Submit a batch, drop
+the response, replay the same operation and check that each affected user has
+only one mutation event. Keep the receipt table through any rollback.

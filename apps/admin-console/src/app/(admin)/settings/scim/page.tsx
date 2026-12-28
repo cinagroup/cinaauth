@@ -44,6 +44,7 @@ interface ScimGenerateResponse {
 	data?: { scimToken?: string };
 }
 
+const EMPTY_PROVIDERS: AdminScimProvider[] = [];
 interface OrganizationListResponse {
 	data?: OrgDTO[] | { organizations?: OrgDTO[] };
 }
@@ -96,7 +97,7 @@ export default function ScimPage() {
 		enabled: Boolean(selectedOrganizationId),
 		retry: false,
 	});
-	const providers = data ?? [];
+	const providers = data ?? EMPTY_PROVIDERS;
 
 	const generate = async (event: React.FormEvent) => {
 		event.preventDefault();

@@ -4,6 +4,7 @@ import { requireAdmin, requireAdminControlPermission } from "@/lib/auth-guard";
 import { cinaauthFetch } from "@/lib/cinaauth/client";
 import { adminUpstreamResponseStatus } from "@/lib/cinaauth/upstream-response";
 import { requireRecentAdminAuthentication } from "@/lib/recent-auth-guard";
+import { resetPasswordIssue } from "@/lib/reset-password";
 
 /**
  * POST /api/admin/users/[id]/reset-password — admin sets a new password for a
@@ -23,32 +24,23 @@ export async function POST(
 	}
 
 	const body = await request.json().catch(() => ({}));
-	const { newPassword } = body as { newPassword?: string };
-	// Password validation: min 8 chars, max 128 chars, must have letter + digit
-	if (!newPassword || newPassword.length < 8 || newPassword.length > 128) {
+	const newPassword: unknown = (body as { newPassword?: unknown } | null)
+		?.newPassword;
+	const issue = resetPasswordIssue(newPassword);
+	if (issue)
 		return NextResponse.json(
 			{
 				ok: false,
 				error: {
 					code: "BAD_REQUEST",
-					message: "Password must be 8-128 characters",
+					message:
+						issue === "length"
+							? "Password must be 8-128 characters"
+							: "Password must contain letters and numbers",
 				},
 			},
 			{ status: 400 },
 		);
-	}
-	if (!/[a-zA-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
-		return NextResponse.json(
-			{
-				ok: false,
-				error: {
-					code: "BAD_REQUEST",
-					message: "Password must contain letters and numbers",
-				},
-			},
-			{ status: 400 },
-		);
-	}
 	try {
 		await requireRecentAdminAuthentication(request, session);
 	} catch (e) {

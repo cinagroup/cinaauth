@@ -12,14 +12,16 @@ import type { AdminSession } from "./types";
  */
 export async function resolveAdminSession(
 	request: Request,
+	strict = false,
 ): Promise<AdminSession | null> {
 	const rawCookie = request.headers.get("cookie") ?? "";
-	return resolveAdminSessionFromCookie(rawCookie);
+	return resolveAdminSessionFromCookie(rawCookie, strict);
 }
 
 /** Resolve an Admin session from a server-rendered request's Cookie header. */
 export async function resolveAdminSessionFromCookie(
 	rawCookie: string,
+	strict = false,
 ): Promise<AdminSession | null> {
 	if (!rawCookie) return null;
 
@@ -40,14 +42,18 @@ export async function resolveAdminSessionFromCookie(
 				cache: "no-store",
 			}),
 		);
+		if (res.status === 401) return null;
 		if (res.ok) {
-			const data = (await res.json()) as SessionResponse;
+			const data = (await res.json()) as SessionResponse | null;
+			if (data === null) return null;
 			if (data.session && data.user) {
 				return toAdminSession(data);
 			}
 		}
-	} catch {
-		/* Treat an unreachable identity provider as unauthenticated. */
+		if (strict) throw new Error("Session could not be verified");
+	} catch (error) {
+		// Only an authoritative empty session can confirm sign-out.
+		if (strict) throw error;
 	}
 
 	return null;
@@ -67,7 +73,11 @@ function toAdminSession(data: SessionResponse): AdminSession {
 		// Better Auth's admin plugin stores impersonatedBy on the session record.
 		impersonatedBy:
 			data.session?.impersonatedBy ?? data.user!.impersonatedBy ?? null,
-		activeOrganizationId: data.activeOrganizationId ?? null,
+		// An explicit null means the session has no current organization.
+		activeOrganizationId:
+			data.session?.activeOrganizationId !== undefined
+				? data.session.activeOrganizationId
+				: (data.activeOrganizationId ?? null),
 	};
 }
 
@@ -80,7 +90,11 @@ interface SessionUser {
 }
 
 interface SessionResponse {
-	session?: { userId: string; impersonatedBy?: string | null } | null;
+	session?: {
+		userId: string;
+		impersonatedBy?: string | null;
+		activeOrganizationId?: string | null;
+	} | null;
 	user?: SessionUser | null;
 	activeOrganizationId?: string | null;
 }

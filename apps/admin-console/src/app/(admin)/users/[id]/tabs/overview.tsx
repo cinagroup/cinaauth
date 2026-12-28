@@ -1,8 +1,10 @@
 "use client";
+import { hasAdminControlPermission } from "@cinaauth/auth-web-contract";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RequestFeedback } from "@/components/admin-feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -17,64 +19,81 @@ import {
 } from "@/components/ui/select";
 import { useAdminSession } from "@/hooks/use-admin-session";
 import type { UserDTO } from "@/lib/cinaauth/dto";
-import { fetchAdminResponse } from "@/lib/client-api";
+import { fetchAdminResponse, retryDelay } from "@/lib/client-api";
 import { useI18n } from "@/lib/i18n/i18n-context";
+import { userRoleLabel } from "@/lib/i18n/role-labels";
 
-/**
- * User profile overview: read-only details + an editable form (name / email /
- * role) PATCHed to /api/admin/users/[id]. Email + role edits are gated to
- * super_admin at the API layer; the form hides those fields for
- * security_admin.
- */
+/** Show editing controls only for permissions enforced by the update route. */
 export function OverviewTab({ user }: { user: UserDTO }) {
-	const { t } = useI18n();
+	const { t, lang } = useI18n();
 	const qc = useQueryClient();
 	const { data: session } = useAdminSession();
-	const isSuperAdmin = session?.role === "super_admin";
+	const canEdit = hasAdminControlPermission(
+		session?.role,
+		"identity.user.update",
+	);
 
+	const canSetRole = hasAdminControlPermission(
+		session?.role,
+		"identity.user.set-role",
+	);
 	const [name, setName] = useState(user.name ?? "");
 	const [email, setEmail] = useState(user.email);
 	const [role, setRole] = useState(user.role);
 	const [saving, setSaving] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<React.ReactNode>(null);
 	const [saved, setSaved] = useState(false);
 
 	const save = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (!canEdit || saving) return;
 		setSaving(true);
 		setError(null);
 		setSaved(false);
 		const body: Record<string, string> = {};
 		if (name !== (user.name ?? "")) body.name = name;
-		if (isSuperAdmin && email !== user.email) body.email = email;
-		if (isSuperAdmin && role !== user.role) body.role = role;
+		if (email !== user.email) body.email = email;
+		if (canSetRole && role !== user.role) body.role = role;
 		if (Object.keys(body).length === 0) {
 			setSaving(false);
 			return;
 		}
-		const r = await fetchAdminResponse(`/api/admin/users/${user.id}`, {
-			method: "PATCH",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(body),
-		});
-		setSaving(false);
-		if (r.ok) {
-			toast.success(t("toast.saved"));
-			setSaved(true);
-			// Refresh both the list and THIS user's detail query so the
-			// read-only card + header reflect the new name/email/role without
-			// a full reload.
-			await Promise.all([
-				qc.invalidateQueries({ queryKey: ["users"] }),
-				qc.invalidateQueries({ queryKey: ["user", user.id] }),
-			]);
-		} else {
-			const d = (await r.json().catch(() => null)) as {
-				error?: { message?: string };
-			} | null;
-			const msg = d?.error?.message ?? t("toast.saveFailed");
-			setError(msg);
-			toast.error(msg);
+		try {
+			const r = await fetchAdminResponse(`/api/admin/users/${user.id}`, {
+				method: "PATCH",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(body),
+			});
+			if (r.ok) {
+				toast.success(t("toast.saved"));
+				setSaved(true);
+				// Refresh both the list and THIS user's detail query so the
+				// read-only card + header reflect the new name/email/role without
+				// a full reload.
+				await Promise.all([
+					qc.invalidateQueries({ queryKey: ["users"] }),
+					qc.invalidateQueries({ queryKey: ["user", user.id] }),
+				]);
+			} else {
+				const d = (await r.json().catch(() => null)) as {
+					error?: { code?: string };
+				} | null;
+				setError(
+					d?.error?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" ? (
+						t("users.duplicate")
+					) : (
+						<RequestFeedback
+							status={r.status}
+							seconds={retryDelay(r)}
+							fallback="toast.saveFailed"
+						/>
+					),
+				);
+			}
+		} catch {
+			setError(t("login.networkError"));
+		} finally {
+			setSaving(false);
 		}
 	};
 
@@ -101,7 +120,7 @@ export function OverviewTab({ user }: { user: UserDTO }) {
 							{t("userDetail.profile.role")}
 						</dt>
 						<dd>
-							<Badge variant="outline">{user.role}</Badge>
+							<Badge variant="outline">{userRoleLabel(user.role, t)}</Badge>
 						</dd>
 						<dt className="whitespace-nowrap text-mute">2FA</dt>
 						<dd>
@@ -128,7 +147,7 @@ export function OverviewTab({ user }: { user: UserDTO }) {
 									<Badge variant="muted">
 										{t("userDetail.profile.unverified")}
 									</Badge>
-									{isSuperAdmin && (
+									{canEdit && (
 										<Button
 											type="button"
 											variant="link"
@@ -171,6 +190,21 @@ export function OverviewTab({ user }: { user: UserDTO }) {
 								<Badge variant="success">{t("users.status.active")}</Badge>
 							)}
 						</dd>
+						{user.banned && (
+							<>
+								<dt className="whitespace-nowrap text-mute">
+									{t("userDetail.ban.expires")}
+								</dt>
+								<dd className="text-ink">
+									{user.banExpires == null
+										? t("common.permanent")
+										: new Date(user.banExpires).toLocaleString(
+												lang === "zh" ? "zh-CN" : "en",
+												{ dateStyle: "medium", timeStyle: "long" },
+											)}
+								</dd>
+							</>
+						)}
 						<dt className="whitespace-nowrap text-mute">
 							{t("userDetail.profile.createdAt")}
 						</dt>
@@ -187,72 +221,77 @@ export function OverviewTab({ user }: { user: UserDTO }) {
 				</CardContent>
 			</Card>
 
-			{/* Edit form */}
-			<Card>
-				<CardHeader>
-					<div className="text-[14px] leading-5 text-body">
-						{t("userDetail.profile.edit")}
-					</div>
-				</CardHeader>
-				<CardContent>
-					<form onSubmit={save} className="space-y-4">
-						<div className="space-y-1.5">
-							<Label htmlFor="name">{t("users.col.name")}</Label>
-							<Input
-								id="name"
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-							/>
+			{!canEdit ? (
+				<p className="text-sm text-mute">{t("userDetail.readOnly")}</p>
+			) : (
+				<Card>
+					<CardHeader>
+						<div className="text-[14px] leading-5 text-body">
+							{t("userDetail.profile.edit")}
 						</div>
-						{isSuperAdmin && (
+					</CardHeader>
+					<CardContent>
+						<form onSubmit={save} className="space-y-4">
 							<div className="space-y-1.5">
-								<Label htmlFor="email">{t("users.col.email")}</Label>
+								<Label htmlFor="name">{t("users.col.name")}</Label>
 								<Input
-									id="email"
-									type="email"
-									value={email}
-									onChange={(e) => setEmail(e.target.value)}
+									id="name"
+									value={name}
+									onChange={(e) => setName(e.target.value)}
 								/>
 							</div>
-						)}
-						{isSuperAdmin && (
-							<div className="space-y-1.5">
-								<Label htmlFor="user-role">
-									{t("userDetail.profile.role")}
-								</Label>
-								<Select value={role} onValueChange={setRole}>
-									<SelectTrigger id="user-role" className="h-10">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="user">user</SelectItem>
-										<SelectItem value="security_admin">
-											security_admin
-										</SelectItem>
-										<SelectItem value="super_admin">super_admin</SelectItem>
-									</SelectContent>
-								</Select>
-							</div>
-						)}
-						{!isSuperAdmin && (
-							<p className="text-[12px] leading-4 text-mute">
-								{t("userDetail.profile.editHint")}
-							</p>
-						)}
-						{error && (
-							<div className="text-[14px] leading-5 text-error">{error}</div>
-						)}
-						{saved && (
-							<div className="text-[14px] leading-5 text-success">
-								{t("common.saved")}
-							</div>
-						)}
-						<Button type="submit" disabled={saving}>
-							{saving ? t("common.saving") : t("common.save")}
-						</Button>
-					</form>
-				</CardContent>
-			</Card>
+							{canEdit && (
+								<div className="space-y-1.5">
+									<Label htmlFor="email">{t("users.col.email")}</Label>
+									<Input
+										id="email"
+										type="email"
+										value={email}
+										onChange={(e) => setEmail(e.target.value)}
+									/>
+								</div>
+							)}
+							{canSetRole && (
+								<div className="space-y-1.5">
+									<Label htmlFor="user-role">
+										{t("userDetail.profile.role")}
+									</Label>
+									<Select value={role} onValueChange={setRole}>
+										<SelectTrigger id="user-role" className="h-10">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="user">
+												{t("users.role.user")}
+											</SelectItem>
+											<SelectItem value="security_admin">
+												{t("users.role.security_admin")}
+											</SelectItem>
+											<SelectItem value="super_admin">
+												{t("users.role.super_admin")}
+											</SelectItem>
+										</SelectContent>
+									</Select>
+								</div>
+							)}
+
+							{error && (
+								<div role="alert" className="text-[14px] leading-5 text-error">
+									{error}
+								</div>
+							)}
+							{saved && (
+								<div className="text-[14px] leading-5 text-success">
+									{t("common.saved")}
+								</div>
+							)}
+							<Button type="submit" disabled={saving}>
+								{saving ? t("common.saving") : t("common.save")}
+							</Button>
+						</form>
+					</CardContent>
+				</Card>
+			)}
 		</div>
 	);
 }

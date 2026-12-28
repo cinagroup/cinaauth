@@ -48,6 +48,7 @@ import { privacyCenter } from "cinaauth/plugins/privacy-center";
 import { siwe } from "cinaauth/plugins/siwe-v2";
 import { twoFactor } from "cinaauth/plugins/two-factor";
 import Stripe from "stripe";
+import { adminBatchReceipts } from "./admin-batch-receipt";
 import { adminOidcBridge } from "./admin-oidc-bridge";
 import { createAgentAuthPlugin } from "./agent-auth-policy";
 import {
@@ -661,6 +662,7 @@ export const createAuthPlugins = (
 			description: "CinaSeek identity and access management API",
 		}),
 		haveIBeenPwned(),
+		adminBatchReceipts,
 		admin({
 			// Roles recognized by the admin console's whitelist
 			// (CINAADMIN_ALLOWED_ROLES = super_admin,security_admin).

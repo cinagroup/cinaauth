@@ -44,6 +44,7 @@ interface SsoListResponse {
 	data?: { providers?: AdminSsoProvider[] };
 }
 
+const EMPTY_PROVIDERS: AdminSsoProvider[] = [];
 interface OrganizationListResponse {
 	data?: OrgDTO[] | { organizations?: OrgDTO[] };
 }
@@ -97,18 +98,22 @@ export default function SsoPage() {
 	const [verificationSetup, setVerificationSetup] =
 		useState<VerificationSetup | null>(null);
 
-	const { data: organizationData, isFetching: isFetchingOrganizations } =
-		useQuery({
-			queryKey: ["organizations", "sso-tenant-selector"],
-			queryFn: async () => {
-				const payload = await fetchAdminJson<OrganizationListResponse>(
-					"/api/admin/organizations",
-				);
-				return Array.isArray(payload.data)
-					? payload.data
-					: (payload.data?.organizations ?? []);
-			},
-		});
+	const {
+		data: organizationData,
+		isFetching: isFetchingOrganizations,
+		isError: isOrganizationError,
+		refetch: refetchOrganizations,
+	} = useQuery({
+		queryKey: ["organizations", "sso-tenant-selector"],
+		queryFn: async () => {
+			const payload = await fetchAdminJson<OrganizationListResponse>(
+				"/api/admin/organizations",
+			);
+			return Array.isArray(payload.data)
+				? payload.data
+				: (payload.data?.organizations ?? []);
+		},
+	});
 	const organizations = organizationData ?? [];
 
 	const { data, isFetching, isError, refetch } = useQuery({
@@ -124,7 +129,7 @@ export default function SsoPage() {
 		},
 		enabled: Boolean(selectedOrganizationId),
 	});
-	const providers = data ?? [];
+	const providers = data ?? EMPTY_PROVIDERS;
 
 	const updateField = (field: keyof typeof initialForm, value: string) => {
 		setForm((current) => ({ ...current, [field]: value }));
@@ -356,6 +361,11 @@ export default function SsoPage() {
 			<div className="mb-4 rounded-[var(--radius-md)] border border-hairline bg-canvas p-4 shadow-card">
 				<Label htmlFor="sso-tenant-selector">{t("sso.selectedTenant")}</Label>
 				<Select
+					disabled={
+						isFetchingOrganizations ||
+						isOrganizationError ||
+						organizations.length === 0
+					}
 					value={selectedOrganizationId}
 					onValueChange={(value) => {
 						setSelectedOrganizationId(value);
@@ -373,9 +383,23 @@ export default function SsoPage() {
 						))}
 					</SelectContent>
 				</Select>
-				{!isFetchingOrganizations && organizations.length === 0 && (
-					<p className="mt-2 text-[12px] text-mute">{t("sso.noTenant")}</p>
+				{isOrganizationError && (
+					<div role="alert" className="mt-2 text-sm text-error">
+						{t("scim.organizationLoadError")}{" "}
+						<Button
+							size="sm"
+							variant="secondary"
+							onClick={() => void refetchOrganizations()}
+						>
+							{t("error.retry")}
+						</Button>
+					</div>
 				)}
+				{!isOrganizationError &&
+					!isFetchingOrganizations &&
+					organizations.length === 0 && (
+						<p className="mt-2 text-[12px] text-mute">{t("sso.noTenant")}</p>
+					)}
 			</div>
 
 			{canManage ? (

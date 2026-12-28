@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { SessionBoundary } from "./session-boundary";
 
 export function QueryProvider({ children }: { children: ReactNode }) {
 	const [client] = useState(
@@ -17,5 +18,9 @@ export function QueryProvider({ children }: { children: ReactNode }) {
 				},
 			}),
 	);
-	return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+	return (
+		<QueryClientProvider client={client}>
+			<SessionBoundary>{children}</SessionBoundary>
+		</QueryClientProvider>
+	);
 }

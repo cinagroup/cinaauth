@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, RefreshCw, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { maskAuditIp } from "@/lib/audit-ip";
 import type { AuditLogDTO } from "@/lib/cinaauth/dto";
 import { fetchAdminJson } from "@/lib/client-api";
 import { useI18n } from "@/lib/i18n/i18n-context";
@@ -91,7 +92,7 @@ export function LoginTrailTab({ userId }: { userId: string }) {
 								{row.actorIp && (
 									<span>
 										<span className="text-mute">{t("loginTrail.ipLabel")}</span>
-										{row.actorIp}
+										{maskAuditIp(row.actorIp)}
 									</span>
 								)}
 								{row.actorUa && (

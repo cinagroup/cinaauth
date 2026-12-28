@@ -2,13 +2,13 @@ import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata } from "next";
 import { Toaster } from "sonner";
+import { DocumentTitle } from "@/components/layout/document-title";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { I18nProvider } from "@/lib/i18n/i18n-context";
 import "./globals.css";
 
 export const metadata: Metadata = {
-	title: "CinaSeek Admin",
 	description: "CinaSeek identity operations and audit management console",
 	applicationName: "CinaSeek Admin",
 	icons: {
@@ -25,13 +25,14 @@ export default function RootLayout({
 }) {
 	return (
 		<html
-			lang="en"
+			lang="zh-CN"
 			className={`${GeistSans.variable} ${GeistMono.variable}`}
 			suppressHydrationWarning
 		>
 			<body>
 				<ThemeProvider>
 					<I18nProvider>
+						<DocumentTitle />
 						<QueryProvider>{children}</QueryProvider>
 					</I18nProvider>
 					<Toaster

@@ -275,6 +275,16 @@ describe("Admin organization proxies against the current authentication handler"
 		expect(await response.json()).toMatchObject({
 			data: { status: "canceled" },
 		});
+		const repeated = await cancelInvitation.DELETE(fixture.request("DELETE"), {
+			params: Promise.resolve({
+				id: fixture.first.id,
+				inviteId: invitation.id,
+			}),
+		});
+		expect(repeated.status).toBe(409);
+		expect(await repeated.json()).toMatchObject({
+			error: { code: "INVITATION_NOT_PENDING" },
+		});
 	});
 	it("updates a team in the path organization while another organization is active", async () => {
 		const response = await team.POST(
@@ -387,5 +397,96 @@ describe("Admin organization proxies against the current authentication handler"
 				expect.objectContaining({ id: invitation.id, status: "pending" }),
 			]),
 		);
+	});
+});
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/plugins/organization/routes/crud-org.ts */
+it("normalizes the caller's actual organization list without inventing member counts", async () => {
+	const { GET } = await import("@/app/api/admin/organizations/route");
+	const response = await GET(fixture.request());
+	expect(response.status).toBe(200);
+	const body = (await response.json()) as {
+		data: { organizations: { id: string; membersCount?: number }[] };
+	};
+	expect(body.data.organizations).toHaveLength(2);
+	expect(body.data.organizations).toContainEqual(
+		expect.objectContaining({ id: fixture.first.id }),
+	);
+	expect(body.data.organizations[0].membersCount).toBeUndefined();
+});
+/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/plugins/organization/routes/crud-team.ts */
+it("distinguishes an owner who has not joined the team from an empty member list", async () => {
+	const team = await fixture.auth.api.createTeam({
+		headers: fixture.headers,
+		body: { name: "Restricted", organizationId: fixture.first.id },
+	});
+	const response = await teamMembers.GET(fixture.request(), {
+		params: Promise.resolve({ id: fixture.first.id, teamId: team.id }),
+	});
+	expect(response.status).toBe(403);
+	expect(await response.json()).toMatchObject({
+		ok: false,
+		error: { code: "TEAM_MEMBERSHIP_REQUIRED" },
+	});
+});
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/plugins/organization/routes/crud-team.ts */
+it("keeps platform administration separate from organization and team membership", async () => {
+	const password = crypto.randomUUID();
+	const email = "operator@example.org";
+	const { user } = await fixture.auth.api.signUpEmail({
+		body: { name: "Operator", password, email },
+	});
+	const signedIn = await fixture.auth.api.signInEmail({
+		body: { email, password },
+		asResponse: true,
+	});
+	const cookie = signedIn.headers
+		.getSetCookie()
+		.map((v) => v.split(";")[0])
+		.join("; ");
+	mocks.session.mockResolvedValue({
+		userId: user.id,
+		role: "super_admin",
+		impersonatedBy: null,
+	});
+	const read = () => {
+		const request = fixture.request();
+		request.headers.set("cookie", cookie);
+		return teamMembers.GET(request, {
+			params: Promise.resolve({
+				id: fixture.first.id,
+				teamId: fixture.firstTeam.id,
+			}),
+		});
+	};
+	const outside = await read();
+	expect(outside.status).toBe(403);
+	expect(await outside.json()).not.toHaveProperty("data");
+	await fixture.auth.api.addMember({
+		headers: fixture.headers,
+		body: { organizationId: fixture.first.id, userId: user.id, role: "member" },
+	});
+	const pending = await read();
+	expect(pending.status).toBe(403);
+	expect(await pending.json()).toMatchObject({
+		error: { code: "TEAM_MEMBERSHIP_REQUIRED" },
+	});
+	await fixture.auth.api.addTeamMember({
+		headers: fixture.headers,
+		body: {
+			organizationId: fixture.first.id,
+			teamId: fixture.firstTeam.id,
+			userId: user.id,
+		},
+	});
+	const joined = await read();
+	expect(joined.status).toBe(200);
+	expect(await joined.json()).toMatchObject({
+		data: {
+			members: expect.arrayContaining([
+				expect.objectContaining({ userId: user.id }),
+			]),
+		},
 	});
 });

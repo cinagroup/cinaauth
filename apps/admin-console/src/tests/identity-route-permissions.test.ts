@@ -125,6 +125,7 @@ describe("security_admin identity route enforcement", () => {
 
 		const banResponse = await banRoute.POST(
 			request("/api/admin/users/user-2/ban", "POST", {
+				duration: "7d",
 				banReason: "policy violation",
 			}),
 			params("user-2"),

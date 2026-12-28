@@ -1,8 +1,10 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { InstanceProvider } from "@/components/instance-label";
 import { AdminShell } from "@/components/layout/admin-shell";
 import { getAdminPageAccess, getAdminSignInRedirect } from "@/lib/auth-guard";
 import { resolveAdminSessionFromCookie } from "@/lib/cinaauth/session";
+import { instanceInfo } from "@/lib/instance";
 
 /**
  * Protected console shell. Middleware provides a fast cookie-presence gate;
@@ -27,5 +29,14 @@ export default async function AdminLayout({
 		redirect("/403");
 	}
 
-	return <AdminShell initialSession={session}>{children}</AdminShell>;
+	const instance = instanceInfo(
+		process.env.CINAADMIN_ENVIRONMENT,
+		process.env.CINAADMIN_INSTANCE,
+		process.env.CINAADMIN_ORIGIN,
+	);
+	return (
+		<InstanceProvider value={instance}>
+			<AdminShell initialSession={session}>{children}</AdminShell>
+		</InstanceProvider>
+	);
 }

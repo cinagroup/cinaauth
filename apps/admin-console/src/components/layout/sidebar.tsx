@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useInstanceLabel } from "@/components/instance-label";
 import { AdminBrand } from "@/components/layout/admin-brand";
 import { useAdminSession } from "@/hooks/use-admin-session";
 import type { AdminSession } from "@/lib/cinaauth/types";
@@ -131,6 +132,7 @@ export function Sidebar({
 	const { t } = useI18n();
 	const pathname = usePathname();
 	const { data: session } = useAdminSession();
+	const instance = useInstanceLabel();
 	const navigation = getAdminNavigationForSession(session);
 
 	return (
@@ -200,12 +202,11 @@ export function Sidebar({
 						"flex h-9 items-center rounded-[var(--radius-sm)] border border-hairline bg-canvas px-3 text-[12px] text-body",
 						collapsed ? "justify-center" : "gap-2",
 					)}
-					title={collapsed ? t("instance.production") : undefined}
+					title={instance}
+					aria-label={instance}
 				>
-					<span className="h-2 w-2 shrink-0 rounded-full bg-success" />
-					{!collapsed && (
-						<span className="truncate">{t("instance.production")}</span>
-					)}
+					<span className="h-2 w-2 shrink-0 rounded-full bg-mute" />
+					{!collapsed && <span className="truncate">{instance}</span>}
 				</div>
 			</div>
 		</aside>

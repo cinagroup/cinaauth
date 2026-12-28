@@ -214,10 +214,58 @@ describe("POST /api/admin/users/[id]/impersonate", () => {
 });
 
 describe("POST /api/admin/users/[id]/ban", () => {
+	/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/plugins/admin/routes.ts */
+	it.each([
+		["7d", { banExpiresIn: 604800 }],
+		["30d", { banExpiresIn: 2592000 }],
+		["permanent", {}],
+	] as const)(
+		"maps %s to the plugin's seconds contract",
+		async (duration, expiry) => {
+			const { POST } = await import("@/app/api/admin/users/[id]/ban/route");
+			const response = await POST(
+				postReq("/api/admin/users/u2/ban", { duration, banReason: "review" }),
+				params({ id: "u2" }),
+			);
+			expect(response.status).toBe(200);
+			expect(mockFetch).toHaveBeenCalledWith("/admin/ban-user", {
+				method: "POST",
+				cookie: "s=1",
+				body: { userId: "u2", banReason: "review", ...expiry },
+			});
+		},
+	);
+
+	it.each([
+		null,
+		[],
+		{},
+		{ banReason: "missing duration" },
+		{ duration: "7" },
+		{ duration: 7 },
+		{ duration: null },
+		{ expirationTime: "2028-02-01T00:00:00Z" },
+		{ duration: "7d", banExpiresIn: 0 },
+		{ duration: "permanent", expirationTime: "invalid" },
+		{ duration: "permanent", banReason: 42 },
+	])("never defaults invalid ban input %j to permanent", async (body) => {
+		const { POST } = await import("@/app/api/admin/users/[id]/ban/route");
+		const result = await POST(
+			postReq("/api/admin/users/u2/ban", body),
+			params({ id: "u2" }),
+		);
+		expect(result.status).toBe(400);
+		expect(await result.json()).toMatchObject({ error: { code: "BAD_BODY" } });
+		expect(mockFetch).not.toHaveBeenCalled();
+	});
+
 	it("refuses to ban the acting admin", async () => {
 		const { POST } = await import("@/app/api/admin/users/[id]/ban/route");
 		const res = await POST(
-			postReq("/api/admin/users/admin-1/ban", { banReason: "x" }),
+			postReq("/api/admin/users/admin-1/ban", {
+				duration: "7d",
+				banReason: "x",
+			}),
 			params({ id: "admin-1" }),
 		);
 		expect(res.status).toBe(400);
@@ -227,7 +275,11 @@ describe("POST /api/admin/users/[id]/ban", () => {
 	it("pins the path-param userId over a crafted body userId", async () => {
 		const { POST } = await import("@/app/api/admin/users/[id]/ban/route");
 		await POST(
-			postReq("/api/admin/users/u2/ban", { banReason: "x", userId: "victim" }),
+			postReq("/api/admin/users/u2/ban", {
+				duration: "permanent",
+				banReason: "x",
+				userId: "victim",
+			}),
 			params({ id: "u2" }),
 		);
 		expect(mockFetch).toHaveBeenCalledWith(
@@ -561,6 +613,7 @@ describe("POST /api/admin/users/batch", () => {
 			postReq("/api/admin/users/batch", {
 				action: "delete",
 				userIds: ["admin-1", "u2"],
+				operationId: crypto.randomUUID(),
 			}),
 		);
 		const body = (await res.json()) as {
@@ -576,6 +629,53 @@ describe("POST /api/admin/users/batch", () => {
 		expect(mockFetch).toHaveBeenCalledTimes(1);
 	});
 
+	it("deduplicates by refusing duplicate IDs and requires an explicit operation ID", async () => {
+		const { POST } = await import("@/app/api/admin/users/batch/route");
+		for (const input of [
+			{ userIds: ["one", "one"], operationId: crypto.randomUUID() },
+			{ userIds: ["one"] },
+		]) {
+			const res = await POST(
+				postReq("/api/admin/users/batch", { action: "ban", ...input }),
+			);
+			expect(res.status).toBe(400);
+		}
+		expect(mockFetch).not.toHaveBeenCalled();
+	});
+	it("separates accepted, indeterminate and rejected items under one operation ID", async () => {
+		const { POST } = await import("@/app/api/admin/users/batch/route");
+		const operationId = crypto.randomUUID();
+		mockFetch
+			.mockResolvedValueOnce({ ok: true })
+			.mockRejectedValueOnce(new Error("lost"))
+			.mockResolvedValueOnce({
+				ok: false,
+				error: { code: "BAD", message: "bad", status: 400 },
+			});
+		const res = await POST(
+			postReq("/api/admin/users/batch", {
+				action: "ban",
+				operationId,
+				userIds: ["one", "two", "three"],
+			}),
+		);
+		expect(await res.json()).toMatchObject({
+			ok: false,
+			data: {
+				operationId,
+				succeeded: 1,
+				failed: 1,
+				unknown: 1,
+				results: [
+					{ userId: "one", state: "completed" },
+					{ userId: "two", state: "unknown" },
+					{ userId: "three", state: "failed" },
+				],
+			},
+		});
+		for (const [, opts] of mockFetch.mock.calls)
+			expect(opts?.headers).toEqual({ "x-cinaauth-batch-id": operationId });
+	});
 	it("caps batch size at 100", async () => {
 		const { POST } = await import("@/app/api/admin/users/batch/route");
 		const res = await POST(

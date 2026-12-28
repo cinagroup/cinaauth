@@ -820,7 +820,7 @@ export default function SocialProvidersPage() {
 						</div>
 						<div className="space-y-1.5">
 							<Label htmlFor="generic-authorization-url">
-								authorizationUrl
+								{t("social.authorizationUrl")}
 							</Label>
 							<Input
 								id="generic-authorization-url"
@@ -836,7 +836,7 @@ export default function SocialProvidersPage() {
 							/>
 						</div>
 						<div className="space-y-1.5">
-							<Label htmlFor="generic-token-url">tokenUrl</Label>
+							<Label htmlFor="generic-token-url">{t("social.tokenUrl")}</Label>
 							<Input
 								id="generic-token-url"
 								autoComplete="off"
@@ -851,7 +851,9 @@ export default function SocialProvidersPage() {
 							/>
 						</div>
 						<div className="space-y-1.5">
-							<Label htmlFor="generic-user-info-url">userInfoUrl</Label>
+							<Label htmlFor="generic-user-info-url">
+								{t("social.userInfoUrl")}
+							</Label>
 							<Input
 								id="generic-user-info-url"
 								autoComplete="off"

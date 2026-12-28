@@ -26,10 +26,29 @@ export async function listOrganizationTeamMembers(
 	) {
 		return organizationResourceNotFound();
 	}
-	return cinaauthFetch<TeamMember[]>(
+	const members = await cinaauthFetch<TeamMember[]>(
 		`/organization/list-team-members?${new URLSearchParams({ teamId })}`,
 		{ cookie },
 	);
+	if (!members.ok && members.error?.code === "USER_IS_NOT_A_MEMBER_OF_THE_TEAM")
+		return {
+			ok: false,
+			error: {
+				code: "TEAM_MEMBERSHIP_REQUIRED",
+				status: 403,
+				message: "Team membership required",
+			},
+		};
+	if (members.ok && !Array.isArray(members.data))
+		return {
+			ok: false,
+			error: {
+				code: "INVALID_MEMBERS",
+				status: 502,
+				message: "Invalid members response",
+			},
+		};
+	return members;
 }
 
 /** Do not reveal resources outside the selected organization. */

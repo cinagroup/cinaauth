@@ -20,7 +20,12 @@ describe("batch user action permissions", () => {
 			session.role = role;
 			render(
 				<QueryClientProvider client={new QueryClient()}>
-					<BatchActionBar selectedIds={["user-1"]} onClear={vi.fn()} />
+					<BatchActionBar
+						onRun={vi.fn()}
+						loading={false}
+						selectedUsers={[{ id: "user-1", email: "one@example.org" }]}
+						onClear={vi.fn()}
+					/>
 				</QueryClientProvider>,
 			);
 			expect(Boolean(screen.queryByRole("button", { name: "封禁" }))).toBe(ban);

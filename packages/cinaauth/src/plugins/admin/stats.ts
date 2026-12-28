@@ -1,7 +1,9 @@
+import type { AuthContext } from "@cinaauth/core";
 import { createAuthEndpoint } from "@cinaauth/core/api";
 import type { CleanedWhere } from "@cinaauth/core/db/adapter";
 import { APIError } from "@cinaauth/core/error";
 import * as z from "zod";
+import { scanPages } from "../../db/scan-pages";
 import { ADMIN_ERROR_CODES } from "./error-codes";
 import { hasPermission } from "./has-permission";
 import { adminMiddleware } from "./routes";
@@ -36,41 +38,38 @@ function requireStatsRead(
 	}
 }
 
-/** Count rows in a model, returning 0 if the model's table is absent (the
- *  owning plugin — e.g. organization — may not be installed). */
-async function safeCount(
-	adapter: {
-		count: (args: { model: string; where?: CleanedWhere[] }) => Promise<number>;
-	},
-	model: string,
-	where?: CleanedWhere[],
-): Promise<number> {
-	try {
-		return await adapter.count({ model, where });
-	} catch {
-		return 0;
-	}
-}
-
 const DAY_MS = 86_400_000;
-
-/** Aggregate account links by provider without dropping configured providers. */
-function aggregateLoginChannels(
-	accounts: readonly { providerId: string }[],
-): Record<string, number> {
+function utcStart(now: Date, days: number) {
+	return new Date(
+		Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
+			(days - 1) * DAY_MS,
+	);
+}
+function windowBounds(field: string, now: Date, days: number): CleanedWhere[] {
+	return [
+		gte(field, utcStart(now, days)),
+		{ ...gte(field, now), operator: "lte" },
+	];
+}
+async function aggregateLoginChannels(adapter: AuthContext["adapter"]) {
 	const channels = new Map<string, number>([
 		["emailPassword", 0],
 		["github", 0],
 		["siwe", 0],
 	]);
-	for (const account of accounts) {
-		const provider =
-			account.providerId === "credential"
-				? "emailPassword"
-				: account.providerId.trim();
-		if (!provider) continue;
-		channels.set(provider, (channels.get(provider) ?? 0) + 1);
-	}
+	await scanPages<{ providerId: string }>(
+		adapter,
+		"account",
+		["providerId"],
+		[],
+		(account) => {
+			const provider =
+				account.providerId === "credential"
+					? "emailPassword"
+					: account.providerId.trim();
+			if (provider) channels.set(provider, (channels.get(provider) ?? 0) + 1);
+		},
+	);
 	return Object.fromEntries(channels);
 }
 
@@ -101,8 +100,13 @@ export const statsOverview = (opts: AdminOptions) =>
 		async (ctx) => {
 			requireStatsRead(opts, ctx);
 			const adapter = ctx.context.adapter;
-			const thirtyDaysAgo = new Date(Date.now() - 30 * DAY_MS);
-
+			const now = new Date();
+			const organization = ctx.context.hasPlugin("organization");
+			const twoFactor = ctx.context.hasPlugin("two-factor");
+			const unavailableSources = [
+				...(!organization ? ["organization"] : []),
+				...(!twoFactor ? ["two-factor"] : []),
+			];
 			const [
 				totalUsers,
 				newUsers30d,
@@ -110,24 +114,29 @@ export const statsOverview = (opts: AdminOptions) =>
 				organizationCount,
 				bannedCount,
 				usersWithout2FA,
-				accounts,
+				loginChannels,
 			] = await Promise.all([
-				safeCount(adapter, "user"),
-				safeCount(adapter, "user", [gte("createdAt", thirtyDaysAgo)]),
-				safeCount(adapter, "session"),
-				safeCount(adapter, "organization"),
-				safeCount(adapter, "user", [eq("banned", true)]),
-				safeCount(adapter, "user", [eq("twoFactorEnabled", false)]),
-				adapter.findMany<{ providerId: string }>({
-					model: "account",
-					limit: 100000,
-					select: ["providerId"],
+				adapter.count({ model: "user" }),
+				adapter.count({
+					model: "user",
+					where: windowBounds("createdAt", now, 30),
 				}),
+				adapter.count({
+					model: "session",
+					where: [{ field: "expiresAt", operator: "gt", value: now }],
+				}),
+				organization ? adapter.count({ model: "organization" }) : 0,
+				adapter.count({ model: "user", where: [eq("banned", true)] }),
+				twoFactor
+					? adapter.count({
+							model: "user",
+							where: [eq("twoFactorEnabled", false)],
+						})
+					: 0,
+				aggregateLoginChannels(adapter),
 			]);
-
-			const loginChannels = aggregateLoginChannels(accounts);
-
 			return ctx.json({
+				unavailableSources,
 				totalUsers,
 				newUsers30d,
 				activeSessions,
@@ -170,29 +179,23 @@ export const statsSignups = (opts: AdminOptions) =>
 		async (ctx) => {
 			requireStatsRead(opts, ctx);
 			const days = ctx.query?.range === "7d" ? 7 : 30;
-			const since = new Date(Date.now() - days * DAY_MS);
-			const users = await ctx.context.adapter.findMany<{
-				createdAt: Date | string;
-			}>({
-				model: "user",
-				limit: 100000,
-				select: ["createdAt"],
-				where: [gte("createdAt", since)],
-			});
-			// Pre-seed all days in the window with 0 so the chart has no gaps.
+			const now = new Date();
 			const buckets = new Map<string, number>();
-			for (let i = days - 1; i >= 0; i--) {
+			for (let i = days - 1; i >= 0; i--)
 				buckets.set(
-					new Date(Date.now() - i * DAY_MS).toISOString().slice(0, 10),
+					new Date(now.getTime() - i * DAY_MS).toISOString().slice(0, 10),
 					0,
 				);
-			}
-			for (const u of users) {
-				const ts =
-					u.createdAt instanceof Date ? u.createdAt : new Date(u.createdAt);
-				const key = ts.toISOString().slice(0, 10);
-				if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
-			}
+			await scanPages<{ createdAt: Date | string }>(
+				ctx.context.adapter,
+				"user",
+				["createdAt"],
+				windowBounds("createdAt", now, days),
+				(user) => {
+					const day = new Date(user.createdAt).toISOString().slice(0, 10);
+					if (buckets.has(day)) buckets.set(day, (buckets.get(day) ?? 0) + 1);
+				},
+			);
 			return ctx.json({
 				range: days === 7 ? "7d" : "30d",
 				data: [...buckets.entries()].map(([date, count]) => ({
@@ -230,32 +233,23 @@ export const statsSecurityToday = (opts: AdminOptions) =>
 		},
 		async (ctx) => {
 			requireStatsRead(opts, ctx);
-			const since = new Date();
-			since.setHours(0, 0, 0, 0);
-			const adapter = ctx.context.adapter;
-
-			// The auditLog table only exists if the audit-log plugin is loaded.
-			// Treat a missing table as "no data" (0) rather than erroring.
-			const safeCount = async (filters: CleanedWhere[]): Promise<number> => {
-				try {
-					const rows = await adapter.findMany({
-						model: "auditLog",
-						limit: 100000,
-						where: [...filters, gte("timestamp", since)],
-					});
-					return rows.length;
-				} catch {
-					return 0;
-				}
-			};
-
+			const hasAudit = ctx.context.hasPlugin("audit-log");
+			const bounds = windowBounds("timestamp", new Date(), 1);
+			const count = (filters: CleanedWhere[]) =>
+				hasAudit
+					? ctx.context.adapter.count({
+							model: "auditLog",
+							where: [...filters, ...bounds],
+						})
+					: 0;
 			const [failedLogins, otpRequests, geoAnomaly] = await Promise.all([
-				safeCount([eq("action", "user.login"), eq("result", "failure")]),
-				safeCount([eq("action", "user.otp_send")]),
-				safeCount([eq("category", "risk")]),
+				count([eq("action", "user.login"), eq("result", "failure")]),
+				count([eq("action", "user.otp_send")]),
+				count([eq("category", "risk")]),
 			]);
 
 			return ctx.json({
+				unavailableSources: hasAudit ? [] : ["audit-log"],
 				failedLoginsToday: failedLogins,
 				otpRequestsToday: otpRequests,
 				geoAnomalyCount: geoAnomaly,

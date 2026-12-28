@@ -5,7 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table/data-table";
@@ -31,8 +31,14 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { fetchAdminJson, fetchAdminResponse } from "@/lib/client-api";
+import {
+	AdminApiError,
+	fetchAdminJson,
+	fetchAdminResponse,
+} from "@/lib/client-api";
 import { useI18n } from "@/lib/i18n/i18n-context";
+import { organizationRoleLabel } from "@/lib/i18n/role-labels";
+import { canCancelInvitation } from "@/lib/invitations";
 import { InviteDialog } from "./invite-dialog";
 
 interface MemberDTO {
@@ -85,6 +91,28 @@ function OrganizationDetail({ orgId }: { orgId: string }) {
 		},
 	});
 
+	const [clock, setClock] = useState(() => Date.now());
+	const now = Math.max(clock, Date.now());
+	const pending: Record<string, unknown>[] = [];
+	const history: Record<string, unknown>[] = [];
+	let nextExpiry = Infinity;
+	for (const invitation of org?.invitations ?? []) {
+		if (canCancelInvitation(invitation, now)) {
+			pending.push(invitation);
+			nextExpiry = Math.min(
+				nextExpiry,
+				Date.parse(String(invitation.expiresAt)),
+			);
+		} else history.push(invitation);
+	}
+	useEffect(() => {
+		if (!Number.isFinite(nextExpiry)) return;
+		const id = setTimeout(
+			() => setClock(Date.now()),
+			Math.min(2147483647, Math.max(1, nextExpiry - Date.now())),
+		);
+		return () => clearTimeout(id);
+	}, [nextExpiry, clock]);
 	const {
 		data: membersData,
 		isFetching: membersLoading,
@@ -214,10 +242,15 @@ function OrganizationDetail({ orgId }: { orgId: string }) {
 			cell: ({ row }) => {
 				const role = row.original.role;
 				if (role === "owner") {
-					return <Badge variant="success">{role}</Badge>;
+					return (
+						<Badge variant="success">{organizationRoleLabel(role, t)}</Badge>
+					);
 				}
 				return (
-					<RoleGuard allow={["super_admin"]} fallback={<Badge>{role}</Badge>}>
+					<RoleGuard
+						allow={["super_admin"]}
+						fallback={<Badge>{organizationRoleLabel(role, t)}</Badge>}
+					>
 						<Select
 							value={role}
 							disabled={changeRole.isPending}
@@ -234,8 +267,12 @@ function OrganizationDetail({ orgId }: { orgId: string }) {
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="admin">admin</SelectItem>
-								<SelectItem value="member">member</SelectItem>
+								<SelectItem value="admin">
+									{t("organizations.role.admin")}
+								</SelectItem>
+								<SelectItem value="member">
+									{t("organizations.role.member")}
+								</SelectItem>
 							</SelectContent>
 						</Select>
 					</RoleGuard>
@@ -366,10 +403,10 @@ function OrganizationDetail({ orgId }: { orgId: string }) {
 			{org?.invitations && org.invitations.length > 0 && (
 				<div className="mt-6">
 					<h3 className="mb-3 font-mono text-[12px] uppercase text-mute">
-						{t("organizations.invitations")} ({org.invitations.length})
+						{t("organizations.invitations")} ({pending.length})
 					</h3>
 					<div className="space-y-2">
-						{org.invitations.map((inv: Record<string, unknown>) => (
+						{pending.map((inv: Record<string, unknown>) => (
 							<div
 								key={String(inv.id)}
 								className="flex flex-col gap-2 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
@@ -378,7 +415,9 @@ function OrganizationDetail({ orgId }: { orgId: string }) {
 									<span className="font-medium text-ink">
 										{String(inv.email ?? "—")}
 									</span>
-									<Badge variant="muted">{String(inv.role ?? "member")}</Badge>
+									<Badge variant="muted">
+										{organizationRoleLabel(String(inv.role ?? "member"), t)}
+									</Badge>
 									<span className="text-mute">
 										{String(inv.status ?? "pending")}
 									</span>
@@ -418,6 +457,21 @@ function OrganizationDetail({ orgId }: { orgId: string }) {
 				</div>
 			)}
 
+			{history.length > 0 && (
+				<details className="mb-5 text-sm">
+					<summary>
+						{t("organizations.history")} ({history.length})
+					</summary>
+					{history.map((inv) => (
+						<p key={String(inv.id)} className="mt-2 break-all">
+							{String(inv.email)} ·{" "}
+							{inv.status === "pending"
+								? t("organizations.expired")
+								: String(inv.status)}
+						</p>
+					))}
+				</details>
+			)}
 			{/* Edit organization dialog */}
 			<Dialog
 				open={editOpen}
@@ -613,6 +667,8 @@ function TeamCard({
 	const {
 		data: membersData,
 		isError,
+		error,
+		isFetching,
 		isPending: membersLoading,
 		refetch,
 	} = useQuery({
@@ -627,18 +683,21 @@ function TeamCard({
 					}>;
 				}>
 			>(`/api/admin/organizations/${orgId}/teams/${team.id}/members`);
-			return d.data?.members ?? [];
+			if (!Array.isArray(d.data?.members))
+				throw new Error("Invalid team membership response");
+			return d.data.members;
 		},
 	});
 	const members: Array<{
 		id: string;
 		userId: string;
 		user?: { email?: string };
-	}> = membersData ?? [];
+	}> = isError ? [] : (membersData ?? []);
+	const unavailable = membersLoading || isFetching || isError;
 
 	const addMember = useMutation({
 		mutationFn: async () => {
-			if (!addUserId.trim()) return;
+			if (unavailable || !addUserId.trim()) return;
 			const r = await fetchAdminResponse(
 				`/api/admin/organizations/${orgId}/teams/${team.id}/members`,
 				{
@@ -681,8 +740,8 @@ function TeamCard({
 				<span className="font-medium text-ink">{team.name}</span>
 				<div className="flex items-center gap-2">
 					<span className="text-[13px] text-mute">
-						{isError || membersLoading ? "—" : members.length}{" "}
-						{t("organizations.teamMembers")}
+						{t("organizations.teamMembers")} (
+						{isError || membersLoading ? "—" : members.length})
 					</span>
 					<RoleGuard allow={["super_admin"]}>
 						<ConfirmDialog
@@ -701,7 +760,13 @@ function TeamCard({
 			</div>
 			{isError && (
 				<div className="mb-3 flex items-center justify-between gap-3 rounded-[var(--radius-sm)] bg-error-soft px-3 py-2 text-[13px] text-error">
-					<span>{t("error.generic.message")}</span>
+					<span role="alert">
+						{t(
+							error instanceof AdminApiError && error.status === 403
+								? "organizations.joinRequired"
+								: "error.generic.message",
+						)}
+					</span>
 					<Button variant="ghost" size="sm" onClick={() => void refetch()}>
 						{t("error.retry")}
 					</Button>
@@ -718,7 +783,12 @@ function TeamCard({
 					<RoleGuard allow={["super_admin"]}>
 						<ConfirmDialog
 							trigger={
-								<Button variant="ghost" size="sm" className="text-error">
+								<Button
+									variant="ghost"
+									disabled={unavailable}
+									size="sm"
+									className="text-error"
+								>
 									{t("organizations.removeTeamMember")}
 								</Button>
 							}
@@ -734,7 +804,7 @@ function TeamCard({
 						value={addUserId}
 						onChange={(e) => setAddUserId(e.target.value)}
 						aria-label={t("organizations.teamMemberUserId")}
-						disabled={addMember.isPending}
+						disabled={unavailable || addMember.isPending}
 						placeholder={t("organizations.teamMemberUserId")}
 						className="h-8"
 					/>
@@ -742,7 +812,7 @@ function TeamCard({
 						variant="secondary"
 						size="sm"
 						onClick={() => addMember.mutate()}
-						disabled={addMember.isPending || !addUserId.trim()}
+						disabled={unavailable || addMember.isPending || !addUserId.trim()}
 					>
 						{t("organizations.addMember")}
 					</Button>

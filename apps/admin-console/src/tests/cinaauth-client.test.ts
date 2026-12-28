@@ -148,3 +148,23 @@ describe("cinaauthFetch error contracts", () => {
 		expect(JSON.stringify(response)).not.toContain("secret-host");
 	});
 });
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/plugins/admin/routes.ts */
+it.each([
+	[400, "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL", 400],
+	[429, "RATE_LIMITED", 429],
+	[400, "UNKNOWN", 502],
+] as const)(
+	"preserves only actionable status %i %s",
+	async (status, code, expected) => {
+		fetchMock.mockResolvedValue(
+			Response.json({ code, message: "PRIVATE" }, { status }),
+		);
+		const result = await cinaauthFetch("/admin/create-user");
+		expect(JSON.stringify(result)).not.toContain("PRIVATE");
+		const { adminUpstreamResponseStatus } = await import(
+			"@/lib/cinaauth/upstream-response"
+		);
+		expect(adminUpstreamResponseStatus(result)).toBe(expected);
+	},
+);

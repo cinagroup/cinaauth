@@ -14,6 +14,7 @@ export class AdminApiError extends Error {
 		message: string,
 		readonly status: number,
 		readonly code?: string,
+		readonly retryAfter?: number,
 	) {
 		super(message);
 		this.name = "AdminApiError";
@@ -91,10 +92,20 @@ export async function fetchAdminResponse(
 export async function downloadAdminCsv(
 	input: RequestInfo | URL,
 	filename: string,
+	onFailure?: (status: number, seconds?: number, stepUp?: boolean) => void,
 ): Promise<boolean> {
 	const response = await fetchAdminResponse(input);
-	if (!response.ok) return false;
-
+	if (
+		!response.ok ||
+		response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+			"text/csv"
+	) {
+		const stepUp =
+			response.status === 403 &&
+			errorCode(await response.json().catch(() => null)) === SESSION_NOT_FRESH;
+		onFailure?.(response.status, retryDelay(response), stepUp);
+		return false;
+	}
 	const objectUrl = URL.createObjectURL(await response.blob());
 	try {
 		const link = document.createElement("a");
@@ -123,6 +134,7 @@ export async function fetchAdminJson<T>(
 			errorMessage(payload, `Request failed (${response.status})`),
 			response.status,
 			errorCode(payload),
+			retryDelay(response),
 		);
 	}
 	if (payload == null) {
@@ -198,4 +210,10 @@ export function openExternal(url: string): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/** A missing server hint leaves the UI free to suggest a retry delay. */
+export function retryDelay(response: Response) {
+	const delay = Number(response.headers.get("retry-after"));
+	return Number.isSafeInteger(delay) && delay > 0 ? delay : undefined;
 }

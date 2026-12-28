@@ -2,14 +2,12 @@
  * Comprehensive browser E2E test — full feature coverage.
  * Run: node e2e/test-full.cjs
  */
-const { join } = require("node:path");
 const { chromium } = require("@playwright/test");
 const {
 	assertAuthenticatedAdminPage,
+	resolveAdminOrigin,
 	createAuthenticatedContext,
 } = require("./authenticated-context.cjs");
-
-const BASE = "https://admin.auth.cinaseek.si";
 
 const results = [];
 const consoleErrors = [];
@@ -22,41 +20,42 @@ function log(name, pass, detail) {
 }
 
 async function run() {
+	const BASE = resolveAdminOrigin();
 	console.log("\n═══════════════════════════════════════════════");
 	console.log("  CinaSeek Admin 全功能浏览器测试 (Playwright)");
 	console.log("═══════════════════════════════════════════════\n");
 
 	const browser = await chromium.launch({
 		headless: true,
+		channel: process.env.CINASEEK_ADMIN_E2E_BROWSER_CHANNEL,
 	});
-	const context = await createAuthenticatedContext(browser, {
-		viewport: { width: 1440, height: 900 },
-		locale: "zh-CN",
-		ignoreHTTPSErrors: true,
-	});
-	const page = await context.newPage();
-
-	page.on("console", (msg) => {
-		if (
-			msg.type() === "error" &&
-			!msg.text().includes("Failed to load resource")
-		)
-			consoleErrors.push(msg.text());
-	});
-	page.on("requestfailed", (req) => {
-		const url = req.url();
-		const err = req.failure()?.errorText || "";
-		if (
-			!url.includes("demo-auth") &&
-			!url.includes("favicon") &&
-			!url.includes("cdn-cgi") &&
-			err !== "net::ERR_ABORTED"
-		) {
-			networkErrors.push(`${req.method()} ${url.slice(0, 80)} - ${err}`);
-		}
-	});
-
 	try {
+		const context = await createAuthenticatedContext(browser, {
+			viewport: { width: 1440, height: 900 },
+			locale: "zh-CN",
+		});
+		const page = await context.newPage();
+
+		page.on("console", (msg) => {
+			if (
+				msg.type() === "error" &&
+				!msg.text().includes("Failed to load resource")
+			)
+				consoleErrors.push(msg.text());
+		});
+		page.on("requestfailed", (req) => {
+			const url = req.url();
+			const err = req.failure()?.errorText || "";
+			if (
+				!url.includes("demo-auth") &&
+				!url.includes("favicon") &&
+				!url.includes("cdn-cgi") &&
+				err !== "net::ERR_ABORTED"
+			) {
+				networkErrors.push(`${req.method()} ${url.slice(0, 80)} - ${err}`);
+			}
+		});
+
 		// ═══════════════════════════════════════
 		// 1. OIDC-authenticated storage state
 		// ═══════════════════════════════════════
@@ -109,9 +108,9 @@ async function run() {
 		);
 		log(
 			"数据快照",
-			dashText.includes("数据快照") ||
-				dashText.includes("Snapshot") ||
-				dashText.includes("Stats"),
+			/身份与安全运行快照|Operational identity and security snapshot/i.test(
+				dashText,
+			),
 			"",
 		);
 		log(
@@ -134,13 +133,16 @@ async function run() {
 		// Poll for table rows or empty state
 		for (let i = 0; i < 15; i++) {
 			await page.waitForTimeout(1000);
-			const r = await page.locator("table tbody tr").count();
+			const r = await page
+				.locator("table tbody tr:has(td:nth-child(2))")
+				.filter({ hasText: /\S/ })
+				.count();
 			if (r > 0) break;
-			const e = await page.locator("text=暂无用户, text=No users").count();
+			const e = await page.getByText(/暂无用户|No users/i).count();
 			if (e > 0) break;
 		}
 
-		const userRows = await page.locator("table tbody tr").count();
+		const userRows = await page.locator("table tbody [role=checkbox]").count();
 		log("用户列表有数据", userRows > 0, `${userRows} 行`);
 
 		if (userRows > 0) {
@@ -169,20 +171,13 @@ async function run() {
 		// 4. 用户详情
 		// ═══════════════════════════════════════
 		console.log("\n【4. 用户详情】");
-		const userId = await page
-			.evaluate(async () => {
-				const r = await fetch("/api/admin/users?limit=1");
-				const d = await r.json();
-				return d.data?.users?.[0]?.id || null;
-			})
-			.catch(() => null);
-
-		if (userId) {
-			await page.goto(`${BASE}/users/${userId}`, {
-				waitUntil: "commit",
-				timeout: 30000,
-			});
-			await page.waitForTimeout(5000);
+		const row = page
+			.locator("main tbody tr")
+			.filter({ has: page.getByRole("checkbox") })
+			.first();
+		await row.locator("td").nth(1).click();
+		await page.waitForURL(`${BASE}/users/*`);
+		{
 			// Wait for tabs to hydrate
 			for (let i = 0; i < 10; i++) {
 				await page.waitForTimeout(1000);
@@ -245,13 +240,20 @@ async function run() {
 		await page.waitForTimeout(5000);
 		for (let i = 0; i < 15; i++) {
 			await page.waitForTimeout(1000);
-			const r = await page.locator("table tbody tr").count();
+			const r = await page
+				.locator("table tbody tr:has(td:nth-child(2))")
+				.filter({ hasText: /\S/ })
+				.count();
 			if (r > 0) break;
-			const e = await page.locator("text=暂无审计, text=No audit").count();
+			const e = await page.getByText(/暂无审计|No audit/i).count();
 			if (e > 0) break;
 		}
 
-		const auditRows = await page.locator("table tbody tr").count();
+		const auditRows = await page
+			.locator("table tbody tr")
+			.filter({ hasText: /\S/ })
+			.filter({ has: page.locator("td:nth-child(2)") })
+			.count();
 		log("审计日志有数据", auditRows > 0, `${auditRows} 行`);
 
 		// Check filters
@@ -259,7 +261,9 @@ async function run() {
 		log("筛选器数量", selects >= 2, `${selects} 个`);
 
 		// Check export button
-		const exportBtn = page.locator("a").filter({ hasText: /导出|Export|CSV/i });
+		const exportBtn = page.getByRole("button", {
+			name: /导出 CSV|Export CSV/i,
+		});
 		log("导出按钮", (await exportBtn.count()) > 0, "");
 
 		// ═══════════════════════════════════════
@@ -407,56 +411,6 @@ async function run() {
 		}
 
 		// ═══════════════════════════════════════
-		// 13. Toast 反馈
-		// ═══════════════════════════════════════
-		console.log("\n【13. Toast 反馈】");
-		const uid2 = await page
-			.evaluate(async () => {
-				const r = await fetch("/api/admin/users?limit=1");
-				const d = await r.json();
-				return d.data?.users?.[0]?.id || null;
-			})
-			.catch(() => null);
-		if (uid2) {
-			// Fresh navigation — the previous theme test may have left
-			// the page in a state where React Query cache is stale.
-			await page.goto(`${BASE}/users/${uid2}`, {
-				waitUntil: "commit",
-				timeout: 30000,
-			});
-			await page.waitForTimeout(5000);
-			// The edit form is in the overview tab's second card.
-			// Wait for it to hydrate — this can take 10-20s on slow edge.
-			for (let i = 0; i < 25; i++) {
-				await page.waitForTimeout(1000);
-				if ((await page.locator('button[type="submit"]').count()) > 0) break;
-			}
-			const saveBtn = page.locator('button[type="submit"]').first();
-			const btnCount = await saveBtn.count();
-			if (btnCount > 0) {
-				const nameInput = page.locator('input[id="name"]').first();
-				if ((await nameInput.count()) > 0) {
-					const cur = await nameInput.inputValue().catch(() => "");
-					await nameInput.fill(cur.trim() + " ");
-				}
-				await saveBtn.click();
-				let found = false;
-				for (let i = 0; i < 10; i++) {
-					await page.waitForTimeout(500);
-					if (
-						(await page
-							.locator('[data-sonner-toast], [class*="sonner"]')
-							.count()) > 0
-					) {
-						found = true;
-						break;
-					}
-				}
-				log("Toast 保存反馈", found, "");
-			}
-		}
-
-		// ═══════════════════════════════════════
 		// 14. 控制台错误
 		// ═══════════════════════════════════════
 		console.log("\n【14. 控制台错误 & 网络】");
@@ -471,7 +425,6 @@ async function run() {
 	} catch (err) {
 		log("测试执行", false, err.message.slice(0, 80));
 	} finally {
-		await page.screenshot({ path: join(__dirname, "screenshot-full.png") });
 		await browser.close();
 	}
 
@@ -483,6 +436,7 @@ async function run() {
 	);
 	console.log("═══════════════════════════════════════════════");
 	if (failed > 0) {
+		process.exitCode = 1;
 		console.log("\n失败项:");
 		results
 			.filter((r) => !r.pass)

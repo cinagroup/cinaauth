@@ -3,6 +3,7 @@ import type { CleanedWhere } from "@cinaauth/core/db/adapter";
 import { APIError } from "@cinaauth/core/error";
 import * as z from "zod";
 import { getFreshSessionFromCtx, getSessionFromCtx } from "../../api";
+import { scanPages } from "../../db/scan-pages";
 import { auditSessionMiddleware, writeAuditLog } from "./capture";
 import { AUDIT_LOG_ERROR_CODES } from "./error-codes";
 import type { AuditLogPluginOptions } from "./types";
@@ -384,7 +385,7 @@ const exportAuditQuerySchema = z.object({
 /** RFC 4180 CSV field escaping. */
 function csvEscape(value: unknown): string {
 	const s = value == null ? "" : String(value);
-	return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+	return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 /**
@@ -413,26 +414,15 @@ export const exportAudit = (opts: ResolvedOptions) =>
 				);
 			}
 			const conditions = buildAuditWhere(ctx.query ?? {});
-			const rows = await ctx.context.adapter.findMany<{
-				id: string;
-				timestamp: Date | string;
-				category: string;
-				action: string;
-				result: string;
-				actorId: string | null;
-				actorRole: string | null;
-				actorIp: string | null;
-				actorUa: string | null;
-				actorSite: string | null;
-				targetType: string | null;
-				targetId: string | null;
-				metadata: string | null;
-			}>({
+			const expected = await ctx.context.adapter.count({
 				model: "auditLog",
-				limit: 100000,
-				sortBy: { field: "timestamp", direction: "desc" },
 				where: conditions.length ? conditions : undefined,
 			});
+			if (expected > 100000)
+				throw APIError.fromStatus("PAYLOAD_TOO_LARGE", {
+					code: "EXPORT_LIMIT_EXCEEDED",
+					message: "Narrow your audit export to 100000 rows.",
+				});
 			const header = [
 				"id",
 				"timestamp",
@@ -448,31 +438,38 @@ export const exportAudit = (opts: ResolvedOptions) =>
 				"targetId",
 				"metadata",
 			];
-			const lines = [header.join(",")];
-			for (const r of rows) {
-				lines.push(
-					[
-						r.id,
-						r.timestamp instanceof Date
-							? r.timestamp.toISOString()
-							: r.timestamp,
-						r.category,
-						r.action,
-						r.result,
-						r.actorId,
-						r.actorRole,
-						r.actorIp,
-						r.actorUa,
-						r.actorSite,
-						r.targetType,
-						r.targetId,
-						r.metadata,
-					]
-						.map(csvEscape)
-						.join(","),
-				);
-			}
-			const csv = lines.join("\n");
+			// Serialize each bounded projection before fetching the next page. Keep the
+			// documented newest-first order even when many events share a timestamp.
+			const lines: { time: number; line: string }[] = [];
+			const changed = () =>
+				APIError.fromStatus("CONFLICT", {
+					code: "AUDIT_EXPORT_CHANGED",
+					message: "The matching audit records changed. Retry the export.",
+				});
+			await scanPages<Record<string, unknown>>(
+				ctx.context.adapter,
+				"auditLog",
+				header.slice(1),
+				conditions,
+				(row) => {
+					if (lines.length >= expected) throw changed();
+					const timestamp =
+						row.timestamp instanceof Date
+							? row.timestamp.toISOString()
+							: String(row.timestamp);
+					const line = header
+						.map((field) =>
+							csvEscape(field === "timestamp" ? timestamp : row[field]),
+						)
+						.join(",");
+					lines.push({ time: Date.parse(timestamp), line });
+				},
+			);
+			if (lines.length !== expected) throw changed();
+			lines.sort((left, right) => right.time - left.time);
+			const csv = [header.join(","), ...lines.map((row) => row.line)].join(
+				"\n",
+			);
 			return new Response(csv, {
 				headers: {
 					"content-type": "text/csv; charset=utf-8",
@@ -523,22 +520,17 @@ export const auditAlerts = (opts: ResolvedOptions) =>
 				? Math.max(1, failThresholdRaw)
 				: 10;
 			const since = new Date(Date.now() - windowHours * 3_600_000);
-			const fails = await ctx.context.adapter.findMany<{
-				actorId: string | null;
-				actorIp: string | null;
-			}>({
-				model: "auditLog",
-				limit: 100000,
-				where: [
-					where("result", "eq", "failure"),
-					where("timestamp", "gte", since),
-				],
-			});
 			const counts = new Map<string, number>();
-			for (const f of fails) {
-				const key = f.actorId || f.actorIp || "anonymous";
-				counts.set(key, (counts.get(key) ?? 0) + 1);
-			}
+			await scanPages<{ actorId: string | null; actorIp: string | null }>(
+				ctx.context.adapter,
+				"auditLog",
+				["actorId", "actorIp"],
+				[where("result", "eq", "failure"), where("timestamp", "gte", since)],
+				(f) => {
+					const key = f.actorId || f.actorIp || "anonymous";
+					counts.set(key, (counts.get(key) ?? 0) + 1);
+				},
+			);
 			const flagged = [...counts.entries()]
 				.filter(([, count]) => count >= failThreshold)
 				.map(([actor, count]) => ({ actor, failures: count }));

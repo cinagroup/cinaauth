@@ -1,12 +1,13 @@
 "use client";
 
 import { LogOut, ShieldX } from "lucide-react";
+import { useSignOut } from "@/components/providers/session-boundary";
 import { Button } from "@/components/ui/button";
-import { signOutAndRedirect } from "@/lib/cinaauth/sign-out";
 import { useI18n } from "@/lib/i18n/i18n-context";
 
 export default function ForbiddenPage() {
 	const { t } = useI18n();
+	const signOut = useSignOut();
 	return (
 		<div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-canvas-soft px-4 text-center">
 			<ShieldX size={28} className="text-error" aria-hidden />
@@ -16,12 +17,7 @@ export default function ForbiddenPage() {
 			<p className="text-[16px] leading-6 text-body">
 				{t("error.403.message")}
 			</p>
-			<Button
-				variant="secondary"
-				size="sm"
-				className="mt-2"
-				onClick={() => void signOutAndRedirect()}
-			>
+			<Button variant="secondary" size="sm" className="mt-2" onClick={signOut}>
 				<LogOut size={15} />
 				{t("common.signOut")}
 			</Button>

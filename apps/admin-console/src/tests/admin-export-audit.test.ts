@@ -80,7 +80,7 @@ describe("admin CSV export audit boundary", () => {
 		mockFetch
 			.mockResolvedValueOnce({
 				ok: true,
-				data: { users: [{ id: "u1", email: "u1@test" }] },
+				data: { total: 1, users: [{ id: "u1", email: "u1@test" }] },
 			})
 			.mockResolvedValueOnce({ ok: true, data: { success: true } });
 		const { GET } = await import("@/app/api/admin/export/route");
@@ -126,7 +126,7 @@ describe("admin CSV export audit boundary", () => {
 		mockFetch
 			.mockResolvedValueOnce({
 				ok: true,
-				data: { users: [{ id: "u1", email: "u1@test" }] },
+				data: { total: 1, users: [{ id: "u1", email: "u1@test" }] },
 			})
 			.mockResolvedValueOnce({
 				ok: false,
@@ -145,6 +145,7 @@ describe("admin CSV export audit boundary", () => {
 			.mockResolvedValueOnce({
 				ok: true,
 				data: {
+					total: 1,
 					users: [
 						{
 							id: "u1",
@@ -184,3 +185,50 @@ describe("admin CSV export audit boundary", () => {
 		expect(csv).not.toContain("1.2.3.4");
 	});
 });
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/apps/admin-console/src/app/api/admin/export/route.ts */
+it.each([9999, 10000, 10001])(
+	"never releases truncated or duplicate users at %i",
+	async (total) => {
+		const users = Array.from({ length: Math.min(total, 10000) }, (_, id) => ({
+			id: String(id),
+		}));
+		mockFetch
+			.mockResolvedValueOnce({ ok: true, data: { users, total } })
+			.mockResolvedValueOnce({ ok: true });
+		const response = await (await import("@/app/api/admin/export/route")).GET(
+			request("users"),
+		);
+		if (total > 10000) {
+			expect(response.status).toBe(413);
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+		} else {
+			expect(response.status).toBe(200);
+			expect(new Set((await response.text()).split("\n")).size).toBe(total + 1);
+		}
+	},
+);
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/apps/admin-console/src/lib/auth-guard.ts */
+it("asks an expired operator to sign in before starting an export", async () => {
+	mockSession.mockResolvedValue(null);
+	const response = await (await import("@/app/api/admin/export/route")).GET(
+		request("users"),
+	);
+	expect(response.status).toBe(401);
+	expect(mockFetch).not.toHaveBeenCalled();
+});
+
+/** @see https://github.com/cinagroup/cinaauth/blob/main/packages/cinaauth/src/plugins/admin/routes.ts */
+it.each([{ users: [{ id: "1" }] }, { users: [{ id: "1" }, { id: "1" }] }])(
+	"rejects an incomplete or duplicate user file %#",
+	async ({ users }) => {
+		mockFetch.mockResolvedValueOnce({ ok: true, data: { total: 2, users } });
+		const response = await (await import("@/app/api/admin/export/route")).GET(
+			request("users"),
+		);
+		expect(response.status).toBe(502);
+		expect(response.headers.has("content-disposition")).toBe(false);
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+	},
+);

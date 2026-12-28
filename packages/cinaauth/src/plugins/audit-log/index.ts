@@ -1,9 +1,12 @@
 import type { CinaAuthPlugin } from "@cinaauth/core";
 import { createAuthMiddleware } from "@cinaauth/core/api";
 import { mergeSchema } from "../../db/schema";
+import { isAPIError } from "../../utils/is-api-error";
 import { PACKAGE_VERSION } from "../../version";
 import {
+	adminAuditTarget,
 	extractActorFromCtx,
+	isLoginCompletion,
 	matchCapturePath,
 	resolveAuditCaptureResponse,
 	resolveOrganizationAuditTarget,
@@ -65,6 +68,40 @@ export const auditLog = (options?: AuditLogPluginOptions) => {
 							chainId?: number;
 						}>(ctx);
 						const actor = extractActorFromCtx(ctx);
+						const issued = ctx.context.newSession;
+						const completion = isLoginCompletion(ctx.path as string);
+						const login =
+							mapped.action === "user.login" ||
+							mapped.action === "user.login_social";
+						// Redirect callbacks can return an API redirect rather than JSON. A
+						// completed session is necessary even when the provider returned a 200.
+						const returned = ctx.context.returned;
+						const redirected =
+							completion &&
+							((isAPIError(returned) && returned.status === "FOUND") ||
+								(returned instanceof Response &&
+									returned.status >= 300 &&
+									returned.status < 400));
+						const subject =
+							login &&
+							(ok || redirected) &&
+							issued &&
+							issued.user.id === issued.session.userId
+								? issued.user.id
+								: null;
+						// An intermediate second-factor challenge does not establish a login.
+						if (ok && mapped.action === "user.login" && !subject) return;
+						if (completion && !subject) return;
+						if (login) {
+							actor.actorId = subject;
+							actor.actorRole =
+								subject &&
+								issued &&
+								"role" in issued.user &&
+								typeof issued.user.role === "string"
+									? issued.user.role
+									: null;
+						}
 
 						// SIWE mutations expose the same minimal target metadata so bind
 						// history can enrich admin views and lifecycle events remain
@@ -72,6 +109,13 @@ export const auditLog = (options?: AuditLogPluginOptions) => {
 						let targetType: string | null = null;
 						let targetId: string | null = null;
 						let metadata: Record<string, unknown> | null = null;
+						if (subject) {
+							targetId = subject;
+							targetType = "user";
+						} else if (ok && mapped.category === "admin") {
+							targetId = adminAuditTarget(mapped.action, ctx.body, response);
+							targetType = targetId ? "user" : null;
+						}
 						if (mapped.action.startsWith("siwe.") && response) {
 							targetType = "wallet";
 							targetId = response.user?.id ?? actor.actorId ?? null;
@@ -92,7 +136,8 @@ export const auditLog = (options?: AuditLogPluginOptions) => {
 						await writeAuditLog(ctx, {
 							...mapped,
 							...actor,
-							result: ok ? "success" : "failure",
+							action: subject ? "user.login" : mapped.action,
+							result: ok || redirected ? "success" : "failure",
 							targetType,
 							targetId,
 							metadata,

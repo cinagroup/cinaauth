@@ -2,7 +2,10 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { requireAdmin, requireAdminControlPermission } from "@/lib/auth-guard";
 import { cinaauthFetch } from "@/lib/cinaauth/client";
-import { adminUpstreamResponseStatus } from "@/lib/cinaauth/upstream-response";
+import {
+	adminResponseHeaders,
+	adminUpstreamResponseStatus,
+} from "@/lib/cinaauth/upstream-response";
 import { requireRecentAdminAuthentication } from "@/lib/recent-auth-guard";
 
 /** Role values the console may assign (mirrors the role selector UI). */
@@ -89,7 +92,10 @@ export async function DELETE(
 		body: { userId: id },
 		cookie,
 	});
-	return NextResponse.json(res, { status: adminUpstreamResponseStatus(res) });
+	return NextResponse.json(res, {
+		status: adminUpstreamResponseStatus(res),
+		headers: adminResponseHeaders(res),
+	});
 }
 
 /**
@@ -204,5 +210,8 @@ export async function PATCH(
 		body: { userId: id, data },
 		cookie,
 	});
-	return NextResponse.json(res, { status: adminUpstreamResponseStatus(res) });
+	return NextResponse.json(res, {
+		status: adminUpstreamResponseStatus(res),
+		headers: adminResponseHeaders(res),
+	});
 }
