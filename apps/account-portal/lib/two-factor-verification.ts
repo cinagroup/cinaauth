@@ -33,10 +33,3 @@ export function formatBackupCodesText(codes: readonly string[]) {
 		...codes,
 	].join("\n");
 }
-
-/** Returns a safe user-facing error without assuming an error implementation. */
-export function getTwoFactorErrorMessage(error: unknown, fallback: string) {
-	return error instanceof Error && error.message.trim().length > 0
-		? error.message
-		: fallback;
-}

@@ -150,6 +150,7 @@
 				"open-next.config.ts!",
 				"post-build-patch.js!",
 				"windows-opennext-symlink-shim.mjs!",
+				"scripts/cinashop-portal-smoke.cjs",
 				"scripts/*.mjs!",
 				"!scripts/*.test.mjs!"
 			],
